@@ -1,3 +1,5 @@
+import {createWheelSupport} from './wheel-support.mjs?v=0.4.00';
+import {itemCollision,itemTouchesActor,legacyGroundProxy} from './item-collision.mjs?v=0.3.48';
 import {physicsMass,recordVehicleContact} from './vehicle-contact.mjs?v=0.3.98';
 import {vehicleStyle} from './input-gestures.mjs?v=0.3.95';
 import {vehicleMotion,vehicleContact,resetVehicleDynamics} from './vehicle-dynamics.mjs?v=0.3.95';
@@ -12,6 +14,8 @@ const pose=(p,q)=>{p.x=q.x;p.y=q.y;p.z=q.z};
 export const blockPawnChassis=blockDynamicPawn;
 const edgeOK=(q,c,r)=>Math.abs(q.x)<=c.arena/2-r&&Math.abs(q.z)<=c.arena/2-r;
 function freePoint(w,p,q,c,collider){return edgeOK(q,c,c.playerRadius)&&q.y>=-.01&&!pawnObstacle(w,q,c)&&(!collider||!capsuleOverlap(collider,q,c.playerRadius,c.playerHeight))&&Object.values(w.players).every(a=>a===p||a.hp<=0||Math.abs((a.y||0)-q.y)>=c.playerHeight||Math.hypot(a.x-q.x,a.z-q.z)>=c.playerRadius*2-.01)}
+function exitClear(w,p,q,c,collider){return freePoint(w,p,q,c,collider)&&!Object.entries(w.items||{}).some(([id,o])=>o.kind!=='constraint'&&o.kind!=='interact'&&o.state==='ground'&&itemTouchesActor(itemCollision(w,id)||legacyGroundProxy(itemDefinition(w,o,c).hitRadius||.25),[o.x,o.y||0,o.z],q,c.playerRadius,c.playerHeight,-.001))}
+export function vehicleExitPoint(w,p,o,d,row,c,collider,floor){const authored=localPoint(o,row,d.exit),support=createWheelSupport(w,c,collider,p.possession.itemId,floor),ground=q=>{const y=support(q.x,q.z,Math.max(-.01,(o.y||0)-2),Math.max(q.y,(o.y||0)+.5));return y===null?null:{...q,y:Math.max(0,y)+.005}},valid=q=>{const a=ground(q);return a&&exitClear(w,p,a,c,collider)?a:null};if(exitClear(w,p,authored,c,collider)&&support(authored.x,authored.z,Math.max(-.01,authored.y-.65),authored.y+.02)!==null)return authored;let q=valid(authored);if(q)return q;const heading=Math.atan2(authored.x-o.x,authored.z-o.z),start=Math.max(d.radius+c.playerRadius+.1,Math.min(2,Math.hypot(authored.x-o.x,authored.z-o.z)));for(const extra of [0,.45,.9,1.5,2.3,3.5])for(const angle of [0,Math.PI/4,-Math.PI/4,Math.PI/2,-Math.PI/2,3*Math.PI/4,-3*Math.PI/4,Math.PI]){const a=heading+angle,r=start+extra;q=valid({x:o.x+Math.sin(a)*r,y:o.y||0,z:o.z+Math.cos(a)*r});if(q)return q}const safe=p.possession.safe;if(safe&&Math.hypot(safe[0]-o.x,safe[2]-o.z)<=8){q=valid({x:safe[0],y:safe[1],z:safe[2]});if(q)return q}return null}
 function movePawn(w,p,q,c,collider,floor,dt,speed,exclude=null){const prior={x:p.x,y:p.y||0,z:p.z};const len=distance(p,q),t=Math.min(1,speed*dt/Math.max(.00001,len)),delta={x:(q.x-p.x)*t,y:(q.y-(p.y||0))*t,z:(q.z-p.z)*t};const next=collider?moveMeshCapsule(collider,p,delta,c.playerRadius,c.playerHeight,floor):{x:p.x+delta.x,y:Math.max(floor?0:-100,(p.y||0)+delta.y),z:p.z+delta.z};if(edgeOK(next,c,c.playerRadius)){pose(p,next);blockDynamicPawn(w,p,prior,c,exclude)}return distance(p,q)<.065}
 function phase(p,name,now){p.possession.phase=name;p.possession.phaseAt=now;p.actionSerial=(p.actionSerial||0)+1;p.action=name==='approach'?'move':'possess_'+name;p.actionUntil=0}
 export function possessionDistance(w,p,o,c){const d=itemDefinition(w,o,c);return distance(p,localPoint(o,itemActor(w,o.actorId),d.possession.approach))}
@@ -20,19 +24,22 @@ export function startPossession(w,id,p,itemId,c,now){const o=w.items[itemId];if(
 export function releasePossession(w,id,p,c,collider=null,forced=true){
  const s=p.possession;if(!s)return;const o=w.items[s.itemId];if(o?.useBy===id){const d=itemDefinition(w,o,c),row=itemActor(w,o.actorId);if(forced&&(s.phase!=='approach'||!freePoint(w,p,p,c,collider))){const exit=localPoint(o,row,d.possession.exit),safe={x:s.safe[0],y:s.safe[1],z:s.safe[2]};if(freePoint(w,p,exit,c,collider))pose(p,exit);else if(freePoint(w,p,safe,c,collider))pose(p,safe)}
  Object.assign(o,{state:'ground',useBy:'',driveSpeed:0,steer:0,vx:0,vy:0,vz:0});resetVehicleDynamics(o)}
- delete p.possession;p.inputX=p.inputZ=0;p.vy=0;p.action='idle';p.actionUntil=0;p.actionSerial=(p.actionSerial||0)+1;p.grounded=!collider&&p.y<=.001
+ delete p.possession;p.inputX=p.inputZ=0;p.vy=0;p.action='idle';p.actionUntil=0;p.actionSerial=(p.actionSerial||0)+1;p.grounded=!collider&&p.y<=.01
 }
 export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh){
  const s=p.possession;if(!s)return false;const o=w.items[s.itemId];if(!o||o.useBy!==id||!fresh||p.hp<=0||w.phase!=='playing'||p.action==='hit_reaction'){releasePossession(w,id,p,c,collider);return true}
  const d=itemDefinition(w,o,c).possession,row=itemActor(w,o.actorId),elapsed=(now-s.phaseAt)/1000,point=k=>localPoint(o,row,d[k]),yaw=(o.angle||0)+d.facing*Math.PI/180;p.inputX=p.inputZ=0;p.vy=0;p.dashUntil=0;
- if(d.preset==='vehicle'?(actions.vehicleExit||inp.vehicleExit==null&&actions.pick):actions.pick){if(s.phase==='approach'||s.phase==='enter'){releasePossession(w,id,p,c,collider,true);return true}if(s.phase==='active'){if(!freePoint(w,p,point('exit'),c,collider))return true;phase(p,'exit',now);o.driveSpeed=0;o.steer=0;resetVehicleDynamics(o);return true}}
+ const vehicle=d.preset==='vehicle',exitRequest=vehicle?(actions.vehicleExit||inp.vehicleExit==null&&actions.pick):actions.pick;
+ if(exitRequest&&(s.phase==='approach'||s.phase==='enter')){if(vehicle&&s.phase==='enter'&&!exitClear(w,p,p,c,collider)){const q=vehicleExitPoint(w,p,o,d,row,c,collider,floor);if(q){pose(p,q);releasePossession(w,id,p,c,collider,false);return true}s.exitPending=true;phase(p,'exit',now)}else{releasePossession(w,id,p,c,collider,true);return true}}
+ if(s.phase==='active'&&(exitRequest||vehicle&&s.exitPending)){if(vehicle){s.exitPending=true;o.driveSpeed=o.steer=o.vx=o.vz=0;resetVehicleDynamics(o);const q=vehicleExitPoint(w,p,o,d,row,c,collider,floor);if(!q){o.vehicleState='exit blocked';return true}s.exitTarget=[q.x,q.y,q.z];delete s.exitPending}else if(!freePoint(w,p,point('exit'),c,collider))return true;phase(p,'exit',now);o.driveSpeed=0;o.steer=0;resetVehicleDynamics(o);return true}
  if(s.phase==='approach'){
   const q=point('approach'),dx=q.x-p.x,dz=q.z-p.z;if(Math.hypot(dx,dz)>.01){p.angle=Math.atan2(dx,dz);p.inputX=dx/Math.max(.001,Math.hypot(dx,dz));p.inputZ=dz/Math.max(.001,Math.hypot(dx,dz))}
   p.walking=true;p.grounded=true;p.action='move';if(freePoint(w,p,p,c,collider))s.safe=[p.x,p.y||0,p.z];if(movePawn(w,p,q,c,collider,floor,dt,d.approachSpeed,s.itemId)){phase(p,'enter',now)}else if(elapsed>d.approachTimeout)releasePossession(w,id,p,c,collider,true);return true
  }
  if(s.phase==='enter'||s.phase==='exit'){
-  const entering=s.phase==='enter',q=point(entering?'seat':'exit'),seconds=entering?d.enterSeconds:d.exitSeconds;p.angle+=angleDelta(p.angle||0,yaw)*Math.min(1,dt*12);p.grounded=true;
+  const entering=s.phase==='enter',saved=!entering&&vehicle&&s.exitTarget,q=saved?{x:saved[0],y:saved[1],z:saved[2]}:point(entering?'seat':'exit'),seconds=entering?d.enterSeconds:d.exitSeconds;p.angle+=angleDelta(p.angle||0,yaw)*Math.min(1,dt*12);p.grounded=true;
   const arrived=movePawn(w,p,q,c,collider,floor,dt,Math.max(d.approachSpeed,distance(p,q)/Math.max(.05,seconds-elapsed)),s.itemId);
+  if(!entering&&vehicle&&elapsed>=seconds){const target=exitClear(w,p,q,c,collider)&&s.exitTarget?q:vehicleExitPoint(w,p,o,d,row,c,collider,floor);if(target){pose(p,target);releasePossession(w,id,p,c,collider,false);return true}s.exitPending=true;delete s.exitTarget;o.vehicleState='exit blocked';phase(p,'active',now);return true}
   if(arrived&&elapsed>=seconds){if(entering){o.state='possessed';pose(p,q);p.angle=yaw;phase(p,'active',now)}else if(freePoint(w,p,q,c,collider))releasePossession(w,id,p,c,collider,false);else {pose(p,point('seat'));phase(p,'active',now)}}
   else if(elapsed>seconds+d.approachTimeout){if(entering)releasePossession(w,id,p,c,collider);else {pose(p,point('seat'));phase(p,'active',now)}}return true
  }

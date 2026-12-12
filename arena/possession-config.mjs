@@ -8,6 +8,8 @@ export const VEHICLE_FIELDS={maxSpeed:[12,.5,40,.1],reverseSpeed:[4,.5,15,.1],ac
 export const VEHICLE_DYNAMICS_FIELDS={mass:[900,20,10000,10],grip:[7,.5,20,.1],lateralLimit:[7,1,30,.1],spinout:[.65,0,2,.05],bodyRoll:[16,0,60,1],bodyPitch:[12,0,35,1],spring:[16,2,50,1],damping:[7,1,20,.5],impactBounce:[.22,0,.65,.01],impactPitch:[20,0,60,1]};
 export const MOUNT_FIELDS={maxSpeed:[6,.5,18,.1],walkSpeed:[2.5,.2,12,.1],acceleration:[16,1,60,.1],turnRate:[540,30,1440,10],jumpSpeed:[4.5,0,12,.1],gravity:[16,1,40,.1]};
 export const COMMON_FIELDS={approachSpeed:[2.6,.2,10,.1],enterSeconds:[.65,.1,5,.05],exitSeconds:[.65,.1,5,.05],approachTimeout:[6,1,20,.5],radius:[.85,.15,5,.05],height:[1.2,.3,6,.05],facing:[0,-180,180,1]};
+// Authored vehicle dimensions are at actor scale 1; preserve mass/speed and all stored values.
+export function scaledVehiclePossession(d,row){if(d?.preset!=='vehicle')return d;const s=(row?.scale||[1,1,1]).map(v=>Number.isFinite(v)&&Math.abs(v)>1e-6?Math.abs(v):1);if(s.every(v=>v===1))return d;return {...d,radius:d.radius*Math.max(s[0],s[2]),height:d.height*s[1],vehicle:{...d.vehicle,wheelbase:d.vehicle.wheelbase*s[2],wheelRadius:d.vehicle.wheelRadius*Math.sqrt(s[1]*s[2])}}}
 export const WHEEL_ROLES=['FL','FR','RL','RR'];
 export const BONE_ROLES=[...WHEEL_ROLES,'STEERING','STEERING_L','STEERING_R'];
 export const defaultBoneRig=()=>({mode:'auto',bindings:{},rollAxis:'X',steerAxis:'Y',steeringAxis:'Y',steeringRatio:3,steeringSign:1});

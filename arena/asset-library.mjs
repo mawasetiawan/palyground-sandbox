@@ -118,7 +118,7 @@ export async function manageLibraryAsset(value,op,name='',stillOpen=()=>true){
    if(manifest.some(a=>normalizeAsset(a.url)===path)&&!(glb?.skins||[]).length)throw Error('Avatar GLB harus memiliki skin/skeleton.');
    if(!access()||!stillOpen())throw Error('Console atau akses admin berubah.');
    const updated=await put(path,{message:'Roundbox asset reimport: '+originalAssetName(path),sha:existing.sha,content:encode(bytes),branch:'main'},token,()=>{});
-   mutation++;blobVersions.set(path,updated.content.sha);inventoryRevision++;
+   mutation++;blobVersions.set(path,updated.content.sha);inventoryRevision++;document.dispatchEvent(new CustomEvent('rb-asset-reimported',{detail:{path,sha:updated.content.sha}}));
    committed={path,commit:updated.commit.sha};return committed;
   }
   const labelEntry=tree.tree.find(x=>x.path===LABEL_PATH&&x.type==='blob'),labels=Object.create(null);

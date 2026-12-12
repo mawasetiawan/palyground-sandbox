@@ -10,10 +10,10 @@ import {resolveNetworkTransport,registerNetworkTransport} from './network-transp
 export {registerNetworkTransport};
 import {removeRoomPlayer,createWorld,beginWorld,advanceWorld,ranking,settings} from './core.mjs?v=0.3.56';
 const collisionModule=()=>import('./scene-collision.mjs?v=0.3.56');
-const prepareCollision=async c=>(await collisionModule()).prepareWorldCollision(c),bindPrepared=async(w,p)=>(await collisionModule()).bindPreparedCollision(w,p);
+const prepareCollision=async c=>{await (await import('./asset-library.mjs?v=0.3.55')).refreshLibrary(true);return (await collisionModule()).prepareWorldCollision(c)},bindPrepared=async(w,p)=>(await collisionModule()).bindPreparedCollision(w,p);
 import {resolveReactionTiming,resolveAttackCombo} from './reaction-timing.mjs?v=0.3.56';
 import {createHostClock} from './host-clock.mjs?v=0.2.3';
-export const PROTOCOL='0.4.00';
+export const PROTOCOL='0.4.02';
 export async function connectNetwork(callbacks={},options={}){
  const transport=await resolveNetworkTransport(options.transportFactory);
  const {R,systemRef,push,onValue,onDisconnect,serverTimestamp,query,limitToLast,tagged,set,update,remove,get,runTransaction,login}=transport;

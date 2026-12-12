@@ -1,3 +1,4 @@
+import {refreshLibrary,repositoryInventoryRevision} from './asset-library.mjs?v=0.3.55';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {exactShape,exactWire,MAX_EXACT_ACTOR_TRIANGLES} from './constraint-exact-collision.mjs?v=0.3.93';
 import {bindConstraintCollisions,constraintProxy} from './constraint-physics.mjs?v=0.3.93';
@@ -14,7 +15,7 @@ import {createMeshCollider,MAX_ASSET_TRIANGLES,MAX_WORLD_TRIANGLES,capsuleOverla
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const loader=new GLTFLoader();
 export function sceneTriangles(root,actor=null,limit=MAX_ASSET_TRIANGLES,allowRestSkin=false){
- root.updateWorldMatrix(true,true);const transform=new THREE.Group();if(actor)actorTransform(transform,actor);
+ root.updateWorldMatrix(true,true);root.updateMatrixWorld(true);const transform=new THREE.Group();if(actor)actorTransform(transform,actor);
  const matrix=new THREE.Matrix4(),v=new THREE.Vector3(),instance=new THREE.Matrix4(),triangles=[];
  root.traverse(o=>{
   if(!o.isMesh)return;
@@ -44,7 +45,7 @@ export async function validateWorldGLB(file,staticMesh=true){
 // Fit static rest geometry in the same authored scale/rotation as the runtime item.
 export function fitWorldItem(root,row,d,allowRestSkin=false){
  const transform=new THREE.Group(),rotation=new THREE.Group();actorTransform(transform,{...row,position:[0,0,0],rotation:[0,0,0]});actorTransform(rotation,{...row,position:[0,0,0],scale:[1,1,1]});const matrix=new THREE.Matrix4(),v=new THREE.Vector3(),instance=new THREE.Matrix4(),points=[];
- if(root){root.updateWorldMatrix(true,true);const inverse=root.parent?root.parent.matrixWorld.clone().invert():new THREE.Matrix4();
+ if(root){root.updateWorldMatrix(true,true);root.updateMatrixWorld(true);const inverse=root.parent?root.parent.matrixWorld.clone().invert():new THREE.Matrix4();
  root.traverse(o=>{if(!o.isMesh)return;for(let n=o;n&&n!==root.parent;n=n.parent)if(!n.visible)return;if((o.isSkinnedMesh||o.morphTargetInfluences?.length)&&!allowRestSkin)throw Error('Item collision fit requires rigid rest geometry. Use Legacy Radius for deforming meshes.');if(allowRestSkin&&o.isSkinnedMesh)o.skeleton.update();const p=o.geometry?.attributes?.position;if(!p)return;for(let i=0;i<(o.isInstancedMesh?o.count:1);i++){matrix.copy(transform.matrix).multiply(inverse).multiply(o.matrixWorld);if(o.isInstancedMesh){o.getMatrixAt(i,instance);matrix.multiply(instance)}for(let j=0;j<p.count;j++){if(points.length>=200000)throw Error('Item fit exceeds 200000 vertices');if(allowRestSkin)o.getVertexPosition(j,v);else v.fromBufferAttribute(p,j);points.push(v.applyMatrix4(matrix).toArray())}}});
  if(!points.length)throw Error('No visible item mesh vertices');
  }else for(const p of fallbackItemPoints(d.kind))points.push(v.fromArray(p).applyMatrix4(transform.matrix).toArray());
@@ -52,15 +53,17 @@ export function fitWorldItem(root,row,d,allowRestSkin=false){
 }
 export function fitConstraintActor(root,row,d){const type=constraintProxy(d),pc=d.possession;if(type==='legacy')return null;if(type==='exact'){if(!root)throw Error('Exact Mesh requires a GLB');const copy=pc.preset==='vehicle'?cloneRig(root):root.clone(true);copy.updateWorldMatrix(true,true);return exactShape(sceneTriangles(copy,{...row,position:[0,0,0]},MAX_EXACT_ACTOR_TRIANGLES,pc.preset==='vehicle'))}
  let deforming=false;root?.traverse(n=>{if(n.isSkinnedMesh||n.morphTargetInfluences?.length)deforming=true});if(root&&(!deforming||pc.preset==='vehicle'))return fitWorldItem(deforming?cloneRig(root):root,row,{...d,itemCollision:type},pc.preset==='vehicle');
- const r=pc.radius,h=pc.height,points=[];for(const x of [-r,r])for(const y of [0,h])for(const z of [-r,r])points.push([x,y,z]);const shape=fitItemCollision(type,points),rotation=new THREE.Group(),v=new THREE.Vector3();actorTransform(rotation,{...row,position:[0,0,0],scale:[1,1,1]});return rotateItemCollision(shape,p=>v.fromArray(p).applyMatrix4(rotation.matrix).toArray())}
+ const r=pc.radius,h=pc.height,points=[],scale=pc.preset==='vehicle'?row.scale||[1,1,1]:[1,1,1];for(const x of [-r,r])for(const y of [0,h])for(const z of [-r,r])points.push([x*scale[0],y*scale[1],z*scale[2]]);const shape=fitItemCollision(type,points),rotation=new THREE.Group(),v=new THREE.Vector3();actorTransform(rotation,{...row,position:[0,0,0],scale:[1,1,1]});return rotateItemCollision(shape,p=>v.fromArray(p).applyMatrix4(rotation.matrix).toArray())}
 export function constraintWire(shape){return shape.type==='exact'?exactWire(shape):proxyWire(shape)}
 export function bindPreparedCollision(world,prepared){if(prepared){bindWorldCollider(world,prepared.collider,prepared.actors);bindItemCollisions(world,prepared.itemShapes);bindConstraintCollisions(world,prepared.constraintShapes)}return world}
 export async function prepareWorldCollision(cfg){
+ await refreshLibrary();const revision=repositoryInventoryRevision();
  const layout=normalizeWorldLayout(cfg.worldLayout,cfg),rows=(layout?.actors||[]).filter(a=>a.type==='scene'&&a.collision==='mesh');
  const itemShapes=new Map(),constraintShapes=new Map(),fitCache=new Map();for(const row of layout?.actors||[]){if(row.type!=='item')continue;const d=effectiveItemDefinition(layout,row,cfg);if(d?.kind==='constraint'){if(constraintProxy(d)!=='legacy')try{const g=d.visual?await loadGLB(d.visual):null;if(d.visual&&!g)throw Error('GLB unavailable');const shape=fitConstraintActor(g?.scene||null,row,d);constraintShapes.set(row.id,{shape,yaw:row.rotation[1]*Math.PI/180})}catch(e){throw Error('Constraint collision '+row.name+': '+e.message)}continue}if(d?.kind==='interact'||!d?.itemCollision||d.itemCollision==='legacy')continue;try{const key=JSON.stringify([d.visual||d.kind,d.itemCollision,row.scale,row.rotation]);let shape=fitCache.get(key);if(!shape){const g=d.visual?await loadGLB(d.visual):null;if(d.visual&&!g)throw Error('GLB unavailable');shape=fitWorldItem(g?.scene||null,row,d);fitCache.set(key,shape)}itemShapes.set(row.id,shape)}catch(e){throw Error('Item collision '+row.name+': '+e.message)}}
+ if(revision!==repositoryInventoryRevision())throw Error('Assets changed during collision preparation; Update Scenario again.');
  if(!rows.length)return itemShapes.size||constraintShapes.size?{collider:null,actors:0,itemShapes,constraintShapes}:null;
  const all=[];for(const a of rows){if(!a.visual)throw Error(a.name+': mesh collision needs a GLB.');try{const g=await loadGLB(a.visual);if(!g||g.animations.length)throw Error('Static GLB required');const tri=sceneTriangles(g.scene,a);if(!tri.length)throw Error('No triangles');if(all.length+tri.length>MAX_WORLD_TRIANGLES)throw Error('World triangle budget '+MAX_WORLD_TRIANGLES+' exceeded');for(const t of tri)all.push(t)}catch(e){throw Error('Collision '+a.name+': '+e.message)}}
- const collider=createMeshCollider(all);if(!collider.count)throw Error('No valid collision triangles');
+ if(revision!==repositoryInventoryRevision())throw Error('Assets changed during collision preparation; Update Scenario again.');const collider=createMeshCollider(all);if(!collider.count)throw Error('No valid collision triangles');
  for(const a of layout.actors.filter(a=>a.type==='spawn'||!!a.ai)){const [x,y,z]=a.position;if(capsuleOverlap(collider,{x,y,z},Math.min(cfg.playerRadius,cfg.playerHeight/2),cfg.playerHeight))throw Error('Spawn '+a.name+' intersects mesh. Move spawn outside collider.')}
  return {collider,actors:rows.length,itemShapes,constraintShapes}
 }

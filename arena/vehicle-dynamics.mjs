@@ -13,11 +13,11 @@ export function vehicleMotion(o,d,step,input,dt){
  return {...step,angle,driveSpeed:locked?0:step.driveSpeed,dx:vx*dt,dz:vz*dt,dynamics:{inertiaX:vx,inertiaZ:vz,bodyPitch,bodyRoll,pitchVelocity,rollVelocity,impactLock:Math.max(0,(o.impactLock||0)-dt),skid:slip}};
 }
 export function vehicleContact(o,d,step,actualX,actualZ,dt,blocked=false){
- if(!step.dynamics)return;
+ if(!step.dynamics||!(dt>0))return;
  Object.assign(o,step.dynamics);const v=d.vehicle,requested=Math.hypot(step.dx,step.dz),loss=Math.hypot(step.dx-actualX,step.dz-actualZ);
  if(requested>.001&&(blocked||loss>.015)&&loss>Math.max(.012,requested*.15)){
-  const impact=clamp(loss/Math.max(dt,.001),0,v.maxSpeed),severity=clamp(impact/Math.max(1,v.maxSpeed),0,1);
-  o.inertiaX=(actualX-step.dx)/Math.max(dt,.001)*v.impactBounce;o.inertiaZ=(actualZ-step.dz)/Math.max(dt,.001)*v.impactBounce;o.driveSpeed=0;o.impactLock=.15;
+  const impact=clamp(loss/dt,0,v.maxSpeed),severity=clamp(impact/Math.max(1,v.maxSpeed),0,1);
+  o.inertiaX=(actualX-step.dx)/dt*v.impactBounce;o.inertiaZ=(actualZ-step.dz)/dt*v.impactBounce;o.driveSpeed=0;o.impactLock=.15;
   o.bodyPitch=clamp((o.bodyPitch||0)+severity*v.impactPitch*rad*Math.sign(step.driveSpeed||1),-v.impactPitch*rad,v.impactPitch*rad);o.pitchVelocity=0;
- }else{o.inertiaX=actualX/Math.max(dt,.001);o.inertiaZ=actualZ/Math.max(dt,.001)}
+ }else{o.inertiaX=actualX/dt;o.inertiaZ=actualZ/dt}
 }

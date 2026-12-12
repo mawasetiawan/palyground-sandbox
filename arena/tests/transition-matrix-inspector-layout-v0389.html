@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Transition matrix inspector layout regression</title><link rel="stylesheet" href="../style.css?v=0.3.79"><style>body{background:#141926;color:#fff;font:11px system-ui}#rb3-panel[data-type=dev]{position:static;display:block;width:auto;height:auto;max-width:none;max-height:none;overflow:visible}#fixture{position:static;display:block;max-width:none;overflow:visible}#result{white-space:pre-wrap}</style><div id="rb3-panel" data-type="dev" class="rb3-window"><div id="fixture" class="rb3-dev-section"></div></div><pre id="result">Running…</pre><script type="module">
+import {matrixInspectorField,matrixBlendGraph} from '../transition-matrix-inspector-ui.mjs';
+const fixture=document.querySelector('#fixture'),result=document.querySelector('#result');let checks=0;const errors=[];
+function assert(ok,msg){checks++;if(!ok)errors.push(msg)}
+for(const width of [160,220,300,440,680,1000])for(const mode of ['inline','dialog']){
+ const box=document.createElement('div');box.style.cssText='display:grid;gap:4px;box-sizing:border-box;min-width:0;width:'+width+'px';
+ const fields=[['Enabled','checkbox'],['Crossfade duration (s)','number'],['Blend curve','select'],['Interruptible','checkbox'],['Ground state','select'],['Minimum speed','number']];
+ for(const [name,type] of fields){const c=document.createElement(type==='select'?'select':'input');if(type==='select'){const opt=document.createElement('option');opt.textContent='Smootherstep';c.append(opt)}else{c.type=type;c.value='0.22'}box.append(matrixInspectorField(name,c))}
+ const graph=matrixBlendGraph('smootherstep',.22);box.append(graph);let dialog=null;if(mode==='dialog'){dialog=document.createElement('dialog');fixture.append(dialog);dialog.append(box);dialog.showModal()}else fixture.append(box);
+ for(const row of box.querySelectorAll('label')){const rr=row.getBoundingClientRect(),l=row.children[0].getBoundingClientRect(),r=row.children[1].getBoundingClientRect();assert(l.width>0&&Math.abs((l.top+l.bottom-r.top-r.bottom)/2)<2&&l.right<=r.left+1&&Math.abs(r.right-rr.right)<3,width+' '+mode+' '+row.textContent)}
+ assert(graph.querySelector('path').getAttribute('d').startsWith('M10.00 53.00'),width+' '+mode+' chart start');assert(graph.querySelector('path').getAttribute('d').endsWith('310.00 7.00'),width+' '+mode+' chart end');if(dialog){dialog.close();dialog.remove()}else box.remove()
+}
+result.textContent=(errors.length?'FAIL':'PASS')+' · '+checks+' checks\n'+errors.join('\n');document.body.dataset.result=errors.length?'fail':'pass';
+</script>

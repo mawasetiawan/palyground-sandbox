@@ -64,3 +64,5 @@ Read USER_SETTINGS_PRESERVATION.ctx before EVERY change, including UI-only work.
 0.3.93: Set Actor Zone and directional vehicle, read PROGRESS_0.3.93.ctx and USER_SETTINGS_PRESERVATION.ctx. Preserve all prior points, wheels, profiles and controller settings; defaults only for new fields.
 
 0.3.93a adds host-side Constraint collision proxy and dynamic AI obstacle adapter. Read PROGRESS_0.3.93.ctx. Keep legacy default and all existing user settings unless explicitly changed. Exact is rigid surface collision, not full rigid-body vehicle dynamics.
+
+0.3.94: owner-specific possession approach collision exception, throwable/ground pickup collision with live constraints, automatic selected Physics tab wireframe. Read PROGRESS_0.3.94.ctx; no saved settings changed.

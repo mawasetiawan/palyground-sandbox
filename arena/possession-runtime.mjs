@@ -15,22 +15,22 @@ export function possessionDistance(w,p,o,c){const d=itemDefinition(w,o,c);return
 export function canPossess(w,p,o,c){return w.phase==='playing'&&!p.aiSource&&p.hp>0&&p.grounded&&!p.held&&!p.possession&&!p.prone&&!p.flying&&o.kind==='constraint'&&o.state==='ground'&&!o.useBy&&possessionDistance(w,p,o,c)<=itemDefinition(w,o,c).pickupRange}
 export function startPossession(w,id,p,itemId,c,now){const o=w.items[itemId];if(!o||!canPossess(w,p,o,c))return false;const row=itemActor(w,o.actorId);o.angle??=(row?.rotation?.[1]||0)*Math.PI/180;Object.assign(o,{state:'reserved',useBy:id,driveSpeed:0,steer:0,vx:0,vy:0,vz:0});p.possession={itemId,phase:'approach',phaseAt:now,safe:[p.x,p.y||0,p.z]};p.aiming=false;p.dashUntil=0;p.chargeAt=0;p.landUntil=0;phase(p,'approach',now);return true}
 export function releasePossession(w,id,p,c,collider=null,forced=true){
- const s=p.possession;if(!s)return;const o=w.items[s.itemId];if(o?.useBy===id){const d=itemDefinition(w,o,c),row=itemActor(w,o.actorId);if(forced&&s.phase!=='approach'){const exit=localPoint(o,row,d.possession.exit),safe={x:s.safe[0],y:s.safe[1],z:s.safe[2]};if(freePoint(w,p,exit,c,collider))pose(p,exit);else if(freePoint(w,p,safe,c,collider))pose(p,safe)}
+ const s=p.possession;if(!s)return;const o=w.items[s.itemId];if(o?.useBy===id){const d=itemDefinition(w,o,c),row=itemActor(w,o.actorId);if(forced&&(s.phase!=='approach'||!freePoint(w,p,p,c,collider))){const exit=localPoint(o,row,d.possession.exit),safe={x:s.safe[0],y:s.safe[1],z:s.safe[2]};if(freePoint(w,p,exit,c,collider))pose(p,exit);else if(freePoint(w,p,safe,c,collider))pose(p,safe)}
  Object.assign(o,{state:'ground',useBy:'',driveSpeed:0,steer:0,vx:0,vy:0,vz:0})}
  delete p.possession;p.inputX=p.inputZ=0;p.vy=0;p.action='idle';p.actionUntil=0;p.actionSerial=(p.actionSerial||0)+1;p.grounded=!collider&&p.y<=.001
 }
 export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh){
  const s=p.possession;if(!s)return false;const o=w.items[s.itemId];if(!o||o.useBy!==id||!fresh||p.hp<=0||w.phase!=='playing'||p.action==='hit_reaction'){releasePossession(w,id,p,c,collider);return true}
  const d=itemDefinition(w,o,c).possession,row=itemActor(w,o.actorId),elapsed=(now-s.phaseAt)/1000,point=k=>localPoint(o,row,d[k]),yaw=(o.angle||0)+d.facing*Math.PI/180;p.inputX=p.inputZ=0;p.vy=0;p.dashUntil=0;
- if(actions.pick){if(s.phase==='approach'||s.phase==='enter'){releasePossession(w,id,p,c,collider,s.phase!=='approach');return true}if(s.phase==='active'){if(!freePoint(w,p,point('exit'),c,collider))return true;phase(p,'exit',now);o.driveSpeed=0;o.steer=0;return true}}
+ if(actions.pick){if(s.phase==='approach'||s.phase==='enter'){releasePossession(w,id,p,c,collider,true);return true}if(s.phase==='active'){if(!freePoint(w,p,point('exit'),c,collider))return true;phase(p,'exit',now);o.driveSpeed=0;o.steer=0;return true}}
  if(s.phase==='approach'){
   const q=point('approach'),dx=q.x-p.x,dz=q.z-p.z;if(Math.hypot(dx,dz)>.01){p.angle=Math.atan2(dx,dz);p.inputX=dx/Math.max(.001,Math.hypot(dx,dz));p.inputZ=dz/Math.max(.001,Math.hypot(dx,dz))}
-  p.walking=true;p.grounded=true;p.action='move';if(movePawn(w,p,q,c,collider,floor,dt,d.approachSpeed)){phase(p,'enter',now)}else if(elapsed>d.approachTimeout)releasePossession(w,id,p,c,collider,false);return true
+  p.walking=true;p.grounded=true;p.action='move';if(freePoint(w,p,p,c,collider))s.safe=[p.x,p.y||0,p.z];if(movePawn(w,p,q,c,collider,floor,dt,d.approachSpeed,s.itemId)){phase(p,'enter',now)}else if(elapsed>d.approachTimeout)releasePossession(w,id,p,c,collider,true);return true
  }
  if(s.phase==='enter'||s.phase==='exit'){
   const entering=s.phase==='enter',q=point(entering?'seat':'exit'),seconds=entering?d.enterSeconds:d.exitSeconds;p.angle+=angleDelta(p.angle||0,yaw)*Math.min(1,dt*12);p.grounded=true;
   const arrived=movePawn(w,p,q,c,collider,floor,dt,Math.max(d.approachSpeed,distance(p,q)/Math.max(.05,seconds-elapsed)),s.itemId);
-  if(arrived&&elapsed>=seconds){if(entering){o.state='possessed';pose(p,q);p.angle=yaw;phase(p,'active',now)}else releasePossession(w,id,p,c,collider,false)}
+  if(arrived&&elapsed>=seconds){if(entering){o.state='possessed';pose(p,q);p.angle=yaw;phase(p,'active',now)}else if(freePoint(w,p,q,c,collider))releasePossession(w,id,p,c,collider,false);else {pose(p,point('seat'));phase(p,'active',now)}}
   else if(elapsed>seconds+d.approachTimeout){if(entering)releasePossession(w,id,p,c,collider);else {pose(p,point('seat'));phase(p,'active',now)}}return true
  }
  const step=driveStep(o,d,inp,dt),v=d[d.preset],r=d.radius,h=Math.max(2*r,d.height),wasGround=o.grounded!==false;let vy=o.vy||0;

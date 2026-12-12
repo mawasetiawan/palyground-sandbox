@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {settings} from '../core.mjs';
+import {bindingConflict,contextBindings,vehicleAxes,sharedVehicleEnter} from '../input-gestures.mjs';
+import {normalizePossession,driveStep} from '../possession-config.mjs';
+import {vehicleMotion,vehicleContact,resetVehicleDynamics} from '../vehicle-dynamics.mjs';
+const c=settings({keyInteract:'KeyQ',keyForward:'ArrowUp',inputBehaviors:'{"keyInteract":"double"}'});assert.equal(c.keyVehicleEnter,'KeyQ');assert.ok(sharedVehicleEnter(c));assert.equal(c.keyForward,'ArrowUp');assert.equal(c.keyVehicleBrake,'Space');assert.equal(c.keyVehicleReverse,'KeyS');assert.equal(bindingConflict(c,'keyVehicleBrake','Space','hold'),'');assert.equal(bindingConflict(c,'keyVehicleReverse','KeyW','hold'),'keyVehicleForward');assert.equal(contextBindings(c,'vehicle').keyForward,'');assert.equal(contextBindings(c,'pawn').keyVehicleBrake,'');assert.equal(contextBindings(c,'vehicle-transition').keyVehicleForward,'');
+assert.equal(vehicleAxes(k=>['keyVehicleForward','keyVehicleReverse'].includes(k)).z,0);
+const d=normalizePossession({vehicle:{controlMode:'classic',maxSpeed:17,brake:13,grip:9,impactBounce:0},wheels:{'0.1:abcd':'FL'},seat:[1,.8,0]});assert.equal(d.vehicle.impactBounce,0);assert.deepEqual(normalizePossession(JSON.parse(JSON.stringify(d))),d);assert.ok(driveStep({angle:0,driveSpeed:6},d,{z:1,vehicleBrake:true},.1).driveSpeed<6);assert.ok(driveStep({angle:0},d,{z:-1},.1).driveSpeed<0);
+const dir=normalizePossession({vehicle:{controlMode:'directional'}});assert.ok(driveStep({angle:0},dir,{z:-1,vehicleReverse:true},.1).driveSpeed<0);
+const o={angle:0,driveSpeed:12,inertiaX:0,inertiaZ:12},s=vehicleMotion(o,dir,{angle:.2,driveSpeed:12,dx:.1,dz:.55},{},.05);assert.ok(s.dynamics.skid>0&&s.dynamics.bodyRoll>0);vehicleContact(o,dir,s,0,0,.05,true);assert.ok(o.driveSpeed===0&&o.inertiaZ<0&&o.impactLock>0&&o.bodyPitch>0);resetVehicleDynamics(o);assert.equal(o.inertiaZ,undefined);console.log('Vehicle controls and arcade dynamics checks passed');
+
+const saved=settings({keyForward:'ArrowUp',keyBack:'ArrowDown',keyVehicleReverse:'ControlLeft',keyVehicleEnter:'KeyG',keyVehicleExit:'KeyF',timeTrial:false,shadowStrength:0,animationPlayback:'{"idle":{"rate":0.7}}'});assert.deepEqual(settings(JSON.parse(JSON.stringify(saved))),saved);assert.equal(saved.keyVehicleReverse,'ControlLeft');assert.equal(saved.keyBack,'ArrowDown');assert.equal(saved.timeTrial,false);assert.equal(saved.shadowStrength,0);

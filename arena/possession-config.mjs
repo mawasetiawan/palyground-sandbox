@@ -5,6 +5,7 @@ export const POSSESSION_SLOTS=['vehicle','mounted'].flatMap(p=>POSSESSION_PHASES
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d;
 const vector=(v,d)=>d.map((x,i)=>num(v?.[i],x,-20,20));
 export const VEHICLE_FIELDS={maxSpeed:[12,.5,40,.1],reverseSpeed:[4,.5,15,.1],acceleration:[5,.1,30,.1],brake:[10,.1,40,.1],drag:[1.5,.1,15,.1],wheelbase:[2.4,.25,12,.05],steerAngle:[32,1,65,1],steerRate:[100,5,360,5],wheelRadius:[.35,.05,3,.01],gravity:[16,1,40,.1]};
+export const VEHICLE_DYNAMICS_FIELDS={grip:[7,.5,20,.1],lateralLimit:[7,1,30,.1],spinout:[.65,0,2,.05],bodyRoll:[16,0,60,1],bodyPitch:[12,0,35,1],spring:[16,2,50,1],damping:[7,1,20,.5],impactBounce:[.22,0,.65,.01],impactPitch:[20,0,60,1]};
 export const MOUNT_FIELDS={maxSpeed:[6,.5,18,.1],walkSpeed:[2.5,.2,12,.1],acceleration:[16,1,60,.1],turnRate:[540,30,1440,10],jumpSpeed:[4.5,0,12,.1],gravity:[16,1,40,.1]};
 export const COMMON_FIELDS={approachSpeed:[2.6,.2,10,.1],enterSeconds:[.65,.1,5,.05],exitSeconds:[.65,.1,5,.05],approachTimeout:[6,1,20,.5],radius:[.85,.15,5,.05],height:[1.2,.3,6,.05],facing:[0,-180,180,1]};
 export const WHEEL_ROLES=['FL','FR','RL','RR'];
@@ -14,6 +15,7 @@ export function normalizePossession(raw={}){
  for(const [key,fields] of [['vehicle',VEHICLE_FIELDS],['mounted',MOUNT_FIELDS]]){const src=v[key]||{},vals={};for(const [k,[d,a,b]] of Object.entries(fields))vals[k]=num(src[k],d,a,b);out[key]=vals}
  const slots={};for(const phase of POSSESSION_PHASES){const s=v.animations?.[phase];slots[phase]=typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)?s:preset+'_'+phase}out.animations=slots;
  out.wheels={};for(const [id,role] of Object.entries(v.wheels||{}).slice(0,64))if(/^[\d.]+:[\da-f]+$/.test(id)&&WHEEL_ROLES.includes(role))out.wheels[id]=role;
+ for(const [k,[def,lo,hi]] of Object.entries(VEHICLE_DYNAMICS_FIELDS))out.vehicle[k]=num(v.vehicle?.[k],def,lo,hi);out.vehicle.dynamics=v.vehicle?.dynamics!==false;
  if(['directional','classic'].includes(v.vehicle?.controlMode))out.vehicle.controlMode=v.vehicle.controlMode;if(['legacy','box','circle','convex','exact'].includes(v.proxy))out.proxy=v.proxy;out.spinSign=v.spinSign===-1?-1:1;out.mountClips={idle:typeof v.mountClips?.idle==='string'?v.mountClips.idle.slice(0,120):'',move:typeof v.mountClips?.move==='string'?v.mountClips.move.slice(0,120):''};return out
 }
 export function localPoint(o,row,point){
@@ -26,17 +28,17 @@ export const approachValue=(a,b,max)=>a+Math.sign(b-a)*Math.min(Math.abs(b-a),ma
 export function driveStep(o,d,input,dt){
  const a=o.angle||0;
  if(d.preset==='vehicle'&&d.vehicle.controlMode!=='classic'){
-  const v=d.vehicle,x=Number(input.x)||0,z=Number(input.z)||0,mag=Math.min(1,Math.hypot(x,z)),error=mag>.02?angleDelta(a,Math.atan2(x,z)):0,old=o.driveSpeed||0;
+  const v=d.vehicle,x=Number(input.x)||0,z=Number(input.z)||0,reverse=input.vehicleReverse===true,dir=reverse?-1:1,mag=Math.min(1,Math.hypot(x,z)),heading=Math.atan2(x*dir,z*dir),error=mag>.02?angleDelta(a,heading):0,old=o.driveSpeed||0;
   // Camera-relative movement intent, with a bounded yaw response at rest.
   const rate=v.steerRate*Math.PI/180,limit=v.steerAngle*Math.PI/180,steer=approachValue(o.steer||0,clamp(error,-limit,limit),rate*dt);
   const maxYaw=Math.min(rate,Math.max(rate*.35,Math.abs(old)/v.wheelbase*Math.tan(limit)));
-  const delta=clamp(error,-maxYaw*dt,maxYaw*dt),angle=angleDelta(0,a+delta),remaining=Math.abs(angleDelta(angle,Math.atan2(x,z)));
-  const target=mag>.02?mag*v.maxSpeed*Math.max(0,Math.cos(remaining)):0,speed=approachValue(old,target,(mag<=.02?v.drag:target<old?v.brake:v.acceleration)*dt);
+  const delta=clamp(error,-maxYaw*dt,maxYaw*dt),angle=angleDelta(0,a+delta),remaining=Math.abs(angleDelta(angle,heading));
+  const target=input.vehicleBrake===true?0:mag>.02?dir*mag*(reverse?v.reverseSpeed:v.maxSpeed)*Math.max(0,Math.cos(remaining)):0,speed=approachValue(old,target,(input.vehicleBrake===true||old*target<0||Math.abs(target)<Math.abs(old)&&mag>.02?v.brake:mag<=.02?v.drag:v.acceleration)*dt);
   return {angle,driveSpeed:speed,steer,dx:Math.sin(angle)*speed*dt,dz:Math.cos(angle)*speed*dt}
  }
  if(d.preset==='vehicle'){
-  const v=d.vehicle,throttle=clamp(input.z||0,-1,1),steering=clamp(input.x||0,-1,1),target=throttle>=0?throttle*v.maxSpeed:throttle*v.reverseSpeed,old=o.driveSpeed||0;
-  const rate=Math.abs(throttle)<.01?v.drag:old*target<0||Math.abs(target)<Math.abs(old)?v.brake:v.acceleration;
+  const v=d.vehicle,throttle=clamp(input.z||0,-1,1),steering=clamp(input.x||0,-1,1),target=input.vehicleBrake===true?0:throttle>=0?throttle*v.maxSpeed:throttle*v.reverseSpeed,old=o.driveSpeed||0;
+  const rate=input.vehicleBrake===true?v.brake:Math.abs(throttle)<.01?v.drag:old*target<0||Math.abs(target)<Math.abs(old)?v.brake:v.acceleration;
   const speed=approachValue(old,target,rate*dt),steer=approachValue(o.steer||0,steering*v.steerAngle*Math.PI/180,v.steerRate*Math.PI/180*dt),delta=speed/v.wheelbase*Math.tan(steer)*dt,angle=angleDelta(0,a+delta);
   return {angle,driveSpeed:speed,steer,dx:Math.sin(a+delta*.5)*speed*dt,dz:Math.cos(a+delta*.5)*speed*dt}
  }

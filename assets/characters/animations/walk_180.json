@@ -1,0 +1,7 @@
+{
+  "schema": "roundbox.animation-slot/1",
+  "slot": "walk_180",
+  "glb": "assets/library/model/animation.walk_180/434aee03-d7b1-4752-8abb-055fef0f532d-walk_dir_180.glb",
+  "clip": "Animation",
+  "action": "walk_dir_180"
+}

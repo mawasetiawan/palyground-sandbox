@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createMeshCollider} from '../mesh-collision.mjs';
+import {fitItemCollision} from '../item-collision.mjs';
+import {exactShape,sweepExact,moveExact,exactTouchesPawn,exactOverlap} from '../constraint-exact-collision.mjs';
+import {bindConstraintCollisions,constraintProbe,blockPawnChassis,moveConstraint} from '../constraint-physics.mjs';
+import {normalizePossession} from '../possession-config.mjs';
+import {settings,createWorld} from '../core.mjs';
+import {normalizeWorldLayout,serializeWorldLayout,defaultWorldLayout,normalizeDefinition,normalizeActor,effectiveItemDefinition} from '../world-config.mjs';
+const wall=createMeshCollider([[[0,-2,-2],[0,3,-2],[0,3,2]],[[0,-2,-2],[0,3,2],[0,-2,2]]]),raw=[[[0,0,-.5],[0,1,-.5],[0,1,.5]],[[0,0,-.5],[0,1,.5],[0,0,.5]]],exact=exactShape(raw);
+assert.ok(sweepExact(wall,exact,[-2,0,0],[2,0,0]));assert.ok(moveExact(wall,exact,{x:-2,y:0,z:0},{x:4,y:0,z:0}).x<0);assert.equal(sweepExact(wall,exact,[-2,0,5],[2,0,5]),null);
+assert.ok(exactTouchesPawn(exact,[0,0,0],{x:.1,y:0,z:0},.3,1.6));assert.ok(!exactTouchesPawn(exact,[0,0,0],{x:.8,y:0,z:0},.3,1.6));
+const c=settings({arena:50,timeTrial:false}),layout=defaultWorldLayout(c);layout.actors=layout.actors.filter(a=>a.type==='spawn').slice(0,1);layout.actors[0].position=[-3,0,0];const config=normalizePossession({proxy:'box',facing:37,approach:[-2,0,0],seat:[.1,.8,0],vehicle:{maxSpeed:17},wheels:{'0.1:abcd':'FL'},animations:{enter:'custom_enter'}});layout.definitions=[normalizeDefinition({id:'car',kind:'constraint',possession:config},c)];layout.actors.push(normalizeActor({id:'vehicle',type:'item',defId:'car',position:[0,0,0]},50));c.worldLayout=serializeWorldLayout(layout,c);const parsed=normalizeWorldLayout(c.worldLayout,c);assert.deepEqual(effectiveItemDefinition(parsed,parsed.actors.at(-1),c).possession,config);
+const w=createWorld({p:{name:'p'}},c,1000,'playing'),pts=[];for(const x of [-1,1])for(const y of [0,1])for(const z of [-.4,.4])pts.push([x,y,z]);const box=fitItemCollision('box',pts);bindConstraintCollisions(w,new Map([['vehicle',{shape:box,yaw:0}]]));const actor={x:-2,y:0,z:0};assert.ok(constraintProbe(w,actor,1,0,c)<1);assert.equal(constraintProbe(w,actor,0,1,c),1);const attempted={x:0,y:0,z:0};assert.ok(blockPawnChassis(w,attempted,actor,c));assert.ok(attempted.x< -1);
+const car=w.items.vehicle;w.players.p.x=-10;const shiftedWall=createMeshCollider([[[3,-2,-4],[3,3,-4],[3,3,4]],[[3,-2,-4],[3,3,4],[3,-2,4]]]);const moved=moveConstraint(w,'vehicle',car,config,c,{x:4,y:0,z:0},0,shiftedWall,true,w.players.p);assert.ok(moved.x<2.01);
+car.x=5;assert.equal(constraintProbe(w,actor,1,0,c),1);
+console.log('Exact triangle sweep, fitted chassis contact, dynamic navigation, pawn blocking, saved config roundtrip passed');

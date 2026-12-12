@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {createMatrixGate,matrixKey,matrixAllows,protectedEdge,validateMatrix,MATRIX_STATES} from '../locomotion-transition-matrix.mjs';
+import {playbackSettings} from '../animation-playback.mjs';
+const row=s=>({key:'gait:'+s,slot:s,name:s,weight:1,rule:{mode:'loop',blendIn:.28,blendOut:.28,rate:1}}),gate=createMatrixGate(),config={[matrixKey('idle','run')]:{enabled:false,transitionDuration:.6,transitionCurve:'linear'}},ctx=s=>({state:s,config,matrixEnv:{grounded:true,speed:4},resolveState:s=>['idle','walk','run'].includes(s)?[row(s)]:null});
+assert.equal(gate.update([row('idle')],ctx('idle'),null).state,'idle');
+let a=gate.update([row('run')],ctx('run'),null);assert.equal(a.state,'walk');assert.equal(a.decision.status,'routed');
+a=gate.update([row('run')],ctx('run'),{from:'idle',to:'walk'});assert.equal(a.state,'walk');assert.equal(a.decision.status,'routing-wait');
+a=gate.update([row('run')],ctx('run'),null);assert.equal(a.state,'run');
+assert.equal(gate.diagnostics().counts[matrixKey('idle','walk')],1);
+gate.reset();config[matrixKey('idle','walk')]={enabled:false};config[matrixKey('idle','move')]={enabled:false};gate.update([row('idle')],ctx('idle'),null);a=gate.update([row('run')],ctx('run'),null);assert.equal(a.state,'idle');assert.equal(a.decision.status,'blocked');
+config[matrixKey('fall','land')]={enabled:false};assert.ok(protectedEdge('fall','land'));assert.ok(matrixAllows(config,'fall','land',{grounded:true}));
+config[matrixKey('walk','run')]={condition:'grounded',minSpeed:3,interruptible:false};assert.ok(!matrixAllows(config,'walk','run',{grounded:false,speed:5}));assert.ok(!matrixAllows(config,'walk','run',{grounded:true,speed:2}));assert.ok(matrixAllows(config,'walk','run',{grounded:true,speed:3}));
+const saved=playbackSettings(JSON.stringify(config));assert.equal(saved[matrixKey('idle','run')].enabled,false);assert.equal(saved[matrixKey('idle','run')].transitionDuration,.6);assert.equal(saved[matrixKey('walk','run')].interruptible,false);assert.equal(saved[matrixKey('walk','run')].minSpeed,3);assert.ok(validateMatrix({}).length===0);assert.equal(MATRIX_STATES.length,11);
+gate.reset();gate.update([row('idle')],ctx('idle'),null);a=gate.update([row('hit')],ctx('hit'),null);assert.equal(a.state,'hit');console.log('Matrix routing, blocked edge, conditions, protected exit, persistence and combat bypass passed');

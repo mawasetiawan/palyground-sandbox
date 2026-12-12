@@ -1,12 +1,14 @@
+import {createMatrixGate} from './locomotion-transition-matrix.mjs?v=0.3.88';
 import {inheritRuntimeCurves} from './runtime-animation-curves.mjs?v=0.3.87';
 // Normalized, interruption-safe crossfade. No authoritative writes.
-import {createTransitionController} from './animation-transition-rules.mjs?v=0.3.87';
+import {createTransitionController} from './animation-transition-rules.mjs?v=0.3.88';
 export function createPoseMixer(mixer,clips,{loopOnce,loopRepeat}){
- const live=new Map(),transition=createTransitionController();let phase=0,primary=null,epoch=null,lastTargets=new Map();
+ const live=new Map(),transition=createTransitionController(),gate=createMatrixGate();let phase=0,primary=null,epoch=null,lastTargets=new Map();
  function drop(key,row){row.ac.stop();if(row.clone)mixer.uncacheAction(row.ac.getClip());live.delete(key)}
- function reset(){for(const [k,r] of live)drop(k,r);phase=0;primary=null;lastTargets.clear();transition.reset()}
+ function reset(){for(const [k,r] of live)drop(k,r);phase=0;primary=null;lastTargets.clear();transition.reset();gate.reset()}
  function update(targets,dt,worldEpoch,context=null){
   if(epoch!==worldEpoch){reset();epoch=worldEpoch}dt=Math.max(0,dt);
+  if(context?.matrixEnv){const gated=gate.update(targets.filter(t=>clips[t.name]&&t.weight>0),context,transition.diagnostics());targets=gated.targets;context={...context,state:gated.state,rule:gated.rule}}
   const wanted=new Map(targets.filter(t=>clips[t.name]&&t.weight>0).map(t=>[t.key,t]));
   lastTargets=wanted;
   for(const [key,t] of wanted){let r=live.get(key);if(!r){const base=clips[t.name],clone=!t.key.startsWith('gait:'),ac=clone?mixer.clipAction(inheritRuntimeCurves(base.getClip(),base.getClip().clone())):base;
@@ -19,5 +21,5 @@ export function createPoseMixer(mixer,clips,{loopOnce,loopRepeat}){
   primary=null;let best=-1;for(const [key,r] of live){r.ac.setEffectiveWeight(total>0?r.weight/total:0);if(r.sync){r.ac.setEffectiveTimeScale(0);r.ac.time=phase*r.ac.getClip().duration}else r.ac.setEffectiveTimeScale(r.rule.rate);if(wanted.has(key)&&wanted.get(key).weight>best){best=wanted.get(key).weight;primary=r.ac}}
   mixer.update(dt);return primary
  }
- return {update,reset,transitionDiagnostics:transition.diagnostics,diagnostics:()=>[...live].map(([key,r])=>({key,clip:r.ac.getClip().name,slot:r.slot,weight:r.ac.getEffectiveWeight(),rawWeight:r.weight,targetWeight:lastTargets.get(key)?.weight||0,time:r.ac.time,duration:r.ac.getClip().duration,rate:r.rule.rate,blendIn:r.rule.blendIn,blendOut:r.rule.blendOut,mode:r.rule.mode,enabled:r.ac.enabled,paused:r.ac.paused,sync:!!r.sync}))}
+ return {update,reset,transitionDiagnostics:transition.diagnostics,matrixDiagnostics:gate.diagnostics,diagnostics:()=>[...live].map(([key,r])=>({key,clip:r.ac.getClip().name,slot:r.slot,weight:r.ac.getEffectiveWeight(),rawWeight:r.weight,targetWeight:lastTargets.get(key)?.weight||0,time:r.ac.time,duration:r.ac.getClip().duration,rate:r.rule.rate,blendIn:r.rule.blendIn,blendOut:r.rule.blendOut,mode:r.rule.mode,enabled:r.ac.enabled,paused:r.ac.paused,sync:!!r.sync}))}
 }

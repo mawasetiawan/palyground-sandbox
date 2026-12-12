@@ -1,4 +1,4 @@
-import {sanitizeTransition,defaultBlend} from './animation-transition-rules.mjs?v=0.3.87';
+import {sanitizeTransition,defaultBlend} from './animation-transition-rules.mjs?v=0.3.88';
 import {sanitizeCurve} from './animation-curve-policy.mjs?v=0.3.87';
 // Visual playback settings and per-player one-shot continuation. No authoritative simulation writes.
 export const PLAYBACK_SLOTS=['idle','move','walk','run','fly_idle','fly_move','dash_loop','prone_idle','jump','fall','land','hit','throw','pickup','holding','holding_small','holding_heavy','hit_reaction','charge','interact','death'];

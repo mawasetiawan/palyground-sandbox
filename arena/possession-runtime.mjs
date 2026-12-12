@@ -40,7 +40,7 @@ export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh)
  if(d.preset==='mounted'&&actions.jump&&wasGround&&v.jumpSpeed>0)vy=v.jumpSpeed;
  vy-=v.gravity*dt;const delta={x:step.dx,y:vy*dt,z:step.dz},start={x:o.x,y:o.y||0,z:o.z},next=moveConstraint(w,s.itemId,o,d,c,delta,step.angle,collider,floor,p);
  const candidate={...o,...next},seat=localPoint(candidate,row,d.seat),seatBlocked=collider&&capsuleOverlap(collider,seat,c.playerRadius,c.playerHeight)||pawnObstacle(w,seat,c,s.itemId);
- const beforeX=o.x,beforeZ=o.z;if(!seatBlocked&&next.y>-40){Object.assign(o,{x:next.x,y:next.y,z:next.z,angle:next.angle,driveSpeed:step.driveSpeed,steer:step.steer,vy:next.grounded?0:next.ceiling&&vy>0?0:vy,grounded:!!next.grounded});if(next.blocked||Math.hypot(next.x-start.x-delta.x,next.z-start.z-delta.z)>.015)o.driveSpeed=0}else {o.driveSpeed=0;o.vy=0}
+ const beforeX=o.x,beforeZ=o.z;if(!seatBlocked&&next.y>-40){Object.assign(o,{x:next.x,y:next.y,z:next.z,angle:next.angle,driveSpeed:step.driveSpeed,steer:step.steer,vy:next.grounded?0:next.ceiling&&vy>0?0:vy,grounded:!!next.grounded});if(d.preset!=='vehicle'||!drive.vehicle.dynamics){if(next.blocked||Math.hypot(next.x-start.x-delta.x,next.z-start.z-delta.z)>.015)o.driveSpeed=0}}else {o.driveSpeed=0;o.vy=0}
 
  if(d.preset==='vehicle')vehicleContact(o,drive,step,o.x-beforeX,o.z-beforeZ,dt,next.blocked||next.wall||seatBlocked);
  const travel=Math.hypot(o.x-beforeX,o.z-beforeZ)*Math.sign((o.x-beforeX)*Math.sin(o.angle||0)+(o.z-beforeZ)*Math.cos(o.angle||0));o.wheelRoll=((o.wheelRoll||0)+travel/d.vehicle.wheelRadius)%(Math.PI*2);o.vx=(o.x-beforeX)/Math.max(dt,.001);o.vz=(o.z-beforeZ)/Math.max(dt,.001);

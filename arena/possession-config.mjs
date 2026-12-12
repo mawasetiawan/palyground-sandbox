@@ -30,21 +30,32 @@ export function localPoint(o,row,point){
 }
 export const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 export const approachValue=(a,b,max)=>a+Math.sign(b-a)*Math.min(Math.abs(b-a),max);
+// A continuous speed governor, not a brake pulse at the speed limit.
+export function vehicleSpeedStep(old,target,v,dt,braking=false){
+ if(braking)return approachValue(old,0,v.brake*dt);
+ if(old*target<0)return approachValue(old,0,v.brake*dt);
+ if(Math.abs(target)<Math.abs(old))return approachValue(old,target,v.drag*dt);
+ const gap=Math.abs(target-old),direction=Math.sign(target-old),zone=Math.max(.15,Math.abs(target)*.12),rate=v.acceleration;
+ if(gap<.0001)return target;
+ const linearTime=Math.max(0,(gap-zone)/rate),linear=Math.min(dt,linearTime),rest=dt-linear,remaining=gap-linear*rate;
+ const nextGap=remaining*Math.exp(-rate*rest/zone);
+ return nextGap<.0001?target:target-direction*nextGap
+}
 export function driveStep(o,d,input,dt){
  const a=o.angle||0;
  if(d.preset==='vehicle'&&d.vehicle.controlMode!=='classic'&&input.vehicleReverse!==true){
-  const v=d.vehicle,x=Number(input.x)||0,z=Number(input.z)||0,reverse=input.vehicleReverse===true,dir=reverse?-1:1,mag=Math.min(1,Math.hypot(x,z)),heading=Math.atan2(x*dir,z*dir),error=mag>.02?angleDelta(a,heading):0,old=o.driveSpeed||0;
+  const v=d.vehicle,x=Number(input.x)||0,z=Number(input.z)||0,mag=Math.min(1,Math.hypot(x,z)),heading=Math.atan2(x,z),error=mag>.02?angleDelta(a,heading):0,old=o.driveSpeed||0;
   // Camera-relative movement intent, with a bounded yaw response at rest.
   const rate=v.steerRate*Math.PI/180,limit=v.steerAngle*Math.PI/180,steer=approachValue(o.steer||0,clamp(error,-limit,limit),rate*dt);
   const maxYaw=Math.min(rate,Math.max(rate*.35,Math.abs(old)/v.wheelbase*Math.tan(limit)));
   const delta=clamp(error,-maxYaw*dt,maxYaw*dt),angle=angleDelta(0,a+delta),remaining=Math.abs(angleDelta(angle,heading));
-  const target=input.vehicleBrake===true?0:mag>.02?dir*mag*(reverse?v.reverseSpeed:v.maxSpeed)*Math.max(0,Math.cos(remaining)):0,speed=approachValue(old,target,(input.vehicleBrake===true||old*target<0||Math.abs(target)<Math.abs(old)&&mag>.02?v.brake:mag<=.02?v.drag:v.acceleration)*dt);
+  const target=mag>.02?mag*v.maxSpeed:0,aligned=old>.1||remaining<Math.PI/2;const speed=vehicleSpeedStep(old,aligned?target:0,v,dt,input.vehicleBrake===true);
   return {angle,driveSpeed:speed,steer,dx:Math.sin(angle)*speed*dt,dz:Math.cos(angle)*speed*dt}
  }
  if(d.preset==='vehicle'){
-  const v=d.vehicle,throttle=input.vehicleReverse===true?-1:clamp(input.z||0,-1,1),steering=clamp(input.x||0,-1,1),target=input.vehicleBrake===true?0:throttle>=0?throttle*v.maxSpeed:throttle*v.reverseSpeed,old=o.driveSpeed||0;
-  const rate=input.vehicleBrake===true?v.brake:Math.abs(throttle)<.01?v.drag:old*target<0||Math.abs(target)<Math.abs(old)?v.brake:v.acceleration;
-  const speed=approachValue(old,target,rate*dt),steer=approachValue(o.steer||0,steering*v.steerAngle*Math.PI/180,v.steerRate*Math.PI/180*dt),delta=speed/v.wheelbase*Math.tan(steer)*dt,angle=angleDelta(0,a+delta);
+  const v=d.vehicle,throttle=input.vehicleReverse===true?-1:clamp(input.z||0,-1,1),steering=-clamp(input.x||0,-1,1),target=throttle>=0?throttle*v.maxSpeed:throttle*v.reverseSpeed,old=o.driveSpeed||0;
+  // +Z is vehicle forward; driver's right is local -X in the right-handed world.
+  const speed=vehicleSpeedStep(old,target,v,dt,input.vehicleBrake===true),steer=approachValue(o.steer||0,steering*v.steerAngle*Math.PI/180,v.steerRate*Math.PI/180*dt),delta=speed/v.wheelbase*Math.tan(steer)*dt,angle=angleDelta(0,a+delta);
   return {angle,driveSpeed:speed,steer,dx:Math.sin(a+delta*.5)*speed*dt,dz:Math.cos(a+delta*.5)*speed*dt}
  }
  const v=d.mounted,x=input.x||0,z=input.z||0,mag=Math.min(1,Math.hypot(x,z)),speed=approachValue(o.driveSpeed||0,mag*(input.walk?v.walkSpeed:v.maxSpeed),v.acceleration*dt),target=mag>.02?Math.atan2(x,z):a,angle=a+clamp(angleDelta(a,target),-v.turnRate*Math.PI/180*dt,v.turnRate*Math.PI/180*dt);

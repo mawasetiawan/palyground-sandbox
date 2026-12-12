@@ -10,6 +10,8 @@ export function contextBindings(c,context,flight=false){
  const ids=context==='vehicle'?['keyOrbit',...vehicleDriveKeys]:context==='vehicle-transition'?['keyOrbit','keyVehicleExit']:context==='mounted'?PAWN_KEYS.filter(k=>!['keyAttack','keyDash','keyProne','keyFlyUp','keyFlyDown'].includes(k)):[...PAWN_KEYS.filter(k=>flight||!['keyFlyUp','keyFlyDown'].includes(k)),'keyVehicleEnter'];
  const allowed=new Set(ids);return {...c,...Object.fromEntries(INPUT_KEYS.filter(k=>!allowed.has(k)).map(k=>[k,'']))}
 }
+export function movementAxes(x,z,yaw,classic=false){const clamp=v=>Math.max(-1,Math.min(1,Number(v)||0));x=clamp(x);z=clamp(z);if(classic)return {x,z:-z};const len=Math.max(1,Math.hypot(x,z));return {x:(x*Math.cos(yaw)+z*Math.sin(yaw))/len,z:(-x*Math.sin(yaw)+z*Math.cos(yaw))/len}}
+export function wireMovement(x,z,vehicleDriving=false){const clamp=v=>Math.max(-1,Math.min(1,Number(v)||0));x=clamp(x);z=clamp(z);const len=vehicleDriving?1:Math.max(1,Math.hypot(x,z));return {x:x/len,z:z/len}}
 export function vehicleAxes(down,joystick={x:0,z:0}){
  const forward=!!down('keyVehicleForward'),back=!!down('keyVehicleBack'),reverse=!!down('keyVehicleReverse'),brake=!!down('keyVehicleBrake'),clamp=x=>Math.max(-1,Math.min(1,x));
  return {x:clamp(Number(!!down('keyVehicleRight'))-Number(!!down('keyVehicleLeft'))+(joystick.x||0)),z:reverse?1:forward&&back?0:clamp(Number(back)-Number(forward)+(joystick.z||0)),reverse,brake}

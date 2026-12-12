@@ -1,7 +1,7 @@
 {
   "schema": "roundbox.animation-slot/1",
   "slot": "land",
-  "glb": "assets/library/model/animation.land/1b280257-83e1-4579-b592-cf010361b9fa-landed.glb",
+  "glb": "assets/library/model/animation.land/72688dbd-9c40-45bd-b79e-bd0647e77658-landing-Bone-Lock.glb",
   "clip": "Animation",
-  "action": "landed"
+  "action": "landing · Bone Lock"
 }

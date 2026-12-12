@@ -8,7 +8,7 @@ export function createTransitionMonitor(limit=FRAME_LIMIT){
  let enabled=false,frames=[],last=null,base=null,final=null,start=null,seq=0,dropped=0;
  function reset(){frames=[];last=base=final=null;start=null;seq=dropped=0}
  function record(data,basePose,finalPose){if(!enabled)return null;
-  const {t,rigKey,epoch,teleportKey,frameMs,state,clip,actions=[],targets=[],overlay=[],correctionMs=0,root=[],speed=0,actionSerial,editor=false}=data;
+  const {t,rigKey,epoch,teleportKey,frameMs,state,clip,actions=[],crossfade=null,targets=[],overlay=[],correctionMs=0,root=[],speed=0,actionSerial,editor=false}=data;
   if(editor){last=base=final=null;return null}
   start??=t;const boundary=!last||last.rigKey!==rigKey||last.epoch!==epoch||last.teleportKey!==teleportKey||t-last.t>250;
   const b=changes(boundary?null:base,basePose),f=changes(boundary?null:final,finalPose),weight=actions.reduce((s,a)=>s+a.weight,0);
@@ -22,7 +22,7 @@ export function createTransitionMonitor(limit=FRAME_LIMIT){
   if(actions.length&&Math.abs(weight-1)>.02)flags.push('weight-gap');
   if(correctionMs>=120)flags.push('clock-correction');
   if(!actions.length)flags.push('no-active-clip');
-  const row={seq:++seq,ms:round(t-start),frameMs:round(frameMs),state,clip,actionSerial,speed:round(speed),transition,from:transition?last.state:null,fromClip:transition?last.clip:null,baseDeg:b.deg,finalDeg:f.deg,bone:f.bone,baseBone:b.bone,bonePositionDelta:f.position,topBones:f.top,baseTopBones:b.top,rootDelta:boundary?0:round(Math.hypot(...root.map((x,i)=>x-last.root[i]))),weightSum:round(weight),actions,targets,overlay,correctionMs:round(correctionMs),flags};
+  const row={seq:++seq,ms:round(t-start),frameMs:round(frameMs),state,clip,actionSerial,speed:round(speed),transition,from:transition?last.state:null,fromClip:transition?last.clip:null,baseDeg:b.deg,finalDeg:f.deg,bone:f.bone,baseBone:b.bone,bonePositionDelta:f.position,topBones:f.top,baseTopBones:b.top,rootDelta:boundary?0:round(Math.hypot(...root.map((x,i)=>x-last.root[i]))),weightSum:round(weight),crossfade,actions,targets,overlay,correctionMs:round(correctionMs),flags};
   last={t,rigKey,epoch,teleportKey,signature,state,clip,root};base=basePose;final=finalPose;frames.push(row);if(frames.length>limit){frames.shift();dropped++}return row
  }
  return {start(){reset();enabled=true},stop(){enabled=false;last=base=final=null},clear(){reset()},record,get enabled(){return enabled},get latest(){return frames.at(-1)||null},report(){return {schema:'roundbox.animation-transition/1',enabled,thresholdDeg:SNAP_DEG,frames:frames.slice(),dropped}}}

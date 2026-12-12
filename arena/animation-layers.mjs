@@ -1,4 +1,4 @@
-import {smoothWeight} from './locomotion-template.mjs?v=0.3.82';
+import {advanceBlend} from './blend-envelope.mjs?v=0.3.84';
 // Visual-only rotation layers, evaluated after locomotion. No physics/root motion changes.
 export const LAYER_EVENTS=['holding','holding_small','holding_heavy','charge','hit','throw','pickup','interact'];
 export const LAYER_MODES=['full','upper','arms'];
@@ -50,7 +50,7 @@ export function createRotationLayer(root,clips){
   if(next!==key){for(const s of active)s.target=0;key=next;if(overlay){const set=tracks(overlay.name,overlay.mask);if(set.list.length)active.push({set,time:0,weight:0,target:1,rule:overlay.rule,event:overlay.event||null,name:overlay.name,mask:overlay.mask})}}
   if(overlay)for(const s of active)if(s.target)s.rule=overlay.rule;
   const poses=new Map();
-  for(const s of active){const fade=s.target?s.rule?.blendIn??blend:clear?Math.min(.08,s.rule?.blendOut??blend):s.rule?.blendOut??blend;s.weight=smoothWeight(s.weight,s.target,dt,fade);const time=s.target&&overlay?.event==='hit'&&Number.isFinite(overlay.clockTime)?overlay.clockTime:s.time+Math.max(0,dt)*(s.rule?.rate??1);s.time=s.rule?.mode==='loop'&&s.set.duration>0?time%s.set.duration:Math.min(s.set.duration,time);if(s.weight<=0)continue;
+  for(const s of active){const fade=s.target?s.rule?.blendIn??blend:clear?Math.min(.08,s.rule?.blendOut??blend):s.rule?.blendOut??blend;s.weight=advanceBlend(s,s.target,dt,fade);const time=s.target&&overlay?.event==='hit'&&Number.isFinite(overlay.clockTime)?overlay.clockTime:s.time+Math.max(0,dt)*(s.rule?.rate??1);s.time=s.rule?.mode==='loop'&&s.set.duration>0?time%s.set.duration:Math.min(s.set.duration,time);if(s.weight<=0)continue;
    for(const t of s.set.list){t.q.fromArray(t.sample.evaluate(s.time)).normalize();let pose=poses.get(t.bone);if(!pose){pose={q:t.q.clone(),w:s.weight};poses.set(t.bone,pose)}else{pose.q.slerp(t.q,s.weight/(pose.w+s.weight));pose.w+=s.weight}}
   }
   active=active.filter(s=>s.target||s.weight>0);

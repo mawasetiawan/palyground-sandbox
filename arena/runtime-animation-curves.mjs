@@ -1,7 +1,7 @@
 // Runtime spherical curve evaluation. Original track values are never written.
 // Spherical cubic Bezier with time-aware log/exp tangents; adaptive local low-pass
 // filter for suspicious angular intervals. Reference: Shoemake quaternion curves.
-import {curveBoneAllowed} from './animation-curve-policy.mjs?v=0.3.86';
+import {curveBoneAllowed} from './animation-curve-policy.mjs?v=0.3.87';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
 const unit=a=>{const n=Math.hypot(...a);return n>1e-10?a.map(x=>x/n):[0,0,0,1]};

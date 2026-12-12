@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createQuaternionCurve,angleDeg,installRuntimeCurves,runtimeCurveReport} from '../runtime-animation-curves.mjs';
 import {curveRule,sanitizeCurve} from '../animation-curve-policy.mjs';
-const q=d=>[0,Math.sin(d*Math.PI/360),0,Math.cos(d*Math.PI/360)],ts=[0,.04,.08,.12,.16,.2,.24,.28,.32],vs=ts.flatMap((_,i)=>q(i<4?i*5:150+(i-4)*5)),c=createQuaternionCurve(ts,vs,.32),p=curveRule({},'run',false),off={...p,curveMode:'off'};
+const q=d=>[0,Math.sin(d*Math.PI/360),0,Math.cos(d*Math.PI/360)],ts=[0,.04,.08,.12,.16,.2,.24,.28,.32],vs=ts.flatMap((_,i)=>q(i<4?i*5:150+(i-4)*5)),c=createQuaternionCurve(ts,vs,.32),p={...curveRule({},'run',false),curveMode:'approximate'},off={...p,curveMode:'off'};
 const peak=policy=>{let prev=c.evaluate(0,policy),max=0;for(let i=1;i<=19;i++){const next=c.evaluate(i/60,policy);assert.ok(Math.abs(Math.hypot(...next)-1)<1e-8);max=Math.max(max,angleDeg(prev,next));prev=next}return max};
 assert.ok(peak(p)<peak(off)*.5);assert.ok(angleDeg(c.evaluate(.16,p),c.linear(.16))>20);
 const loop={...p,loop:true};assert.ok(angleDeg(c.evaluate(0,loop),c.evaluate(.32,loop))<1e-5);assert.equal(sanitizeCurve({curveMode:'approximate',curveRadius:2}).curveRadius,.5);

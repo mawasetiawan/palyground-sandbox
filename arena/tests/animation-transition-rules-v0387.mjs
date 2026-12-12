@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {createTransitionController,transitionRule,transitionKey,blendAlpha} from '../animation-transition-rules.mjs';
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6),rule={blendIn:.3,blendOut:.3},ctx=(state,config={})=>({state,rule,config}),target=(key,weight=1)=>({key,weight});
+const c=createTransitionController(),cfg={[transitionKey('idle','run')]:{transitionDuration:.4,transitionCurve:'linear'}};
+let w=c.update([target('idle')],.016,ctx('idle'));near(w.get('idle'),1);
+w=c.update([target('run')],.016,ctx('run',cfg));near(w.get('idle'),1);near(c.diagnostics().alpha,0);
+for(let i=0;i<12;i++)w=c.update([target('run')],1/60,ctx('run',cfg));near(w.get('run'),.5);near(w.get('idle'),.5);
+const previous=w;w=c.update([target('jump')],1/60,ctx('jump'));near(w.get('run'),previous.get('run'));assert.ok(c.diagnostics().interrupted);for(let i=0;i<20;i++)w=c.update([target('jump')],1/60,ctx('jump'));near(w.get('jump'),1);assert.equal(c.diagnostics(),null);
+c.reset();c.update([target('walk',.5),target('run',.5)],.016,ctx('run'));for(let i=0;i<30;i++){w=c.update([target('walk',.8),target('run',.2)],1/60,ctx('run'));near([...w.values()].reduce((s,v)=>s+v,0),1);assert.equal(c.diagnostics(),null)}assert.ok(w.get('walk')>.79);
+near(blendAlpha(.5,'smootherstep'),.5);assert.ok(blendAlpha(1/18,'smootherstep')<.002);
+assert.equal(transitionRule({},'idle','run').duration,.28);assert.equal(transitionRule({},'run','hit').duration,.12);
+console.log('Transition controller: shared clock, pair rules, interruption, continuous analog weights passed');

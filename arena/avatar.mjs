@@ -1,5 +1,5 @@
-import {installRuntimeCurves} from './runtime-animation-curves.mjs?v=0.3.86';
-import {curveRule} from './animation-curve-policy.mjs?v=0.3.86';
+import {installRuntimeCurves} from './runtime-animation-curves.mjs?v=0.3.87';
+import {curveRule} from './animation-curve-policy.mjs?v=0.3.87';
 import {retargetBoneKey} from './rig-retarget-profile.mjs?v=0.3.82';
 import {effectiveAvatarSlot,mergeAvatarCatalogSources} from './avatar-category-policy.mjs?v=0.3.75';
 import {randomMirrorSource,autoMirrorPlan} from './actor-visual-policy.mjs?v=0.3.69';

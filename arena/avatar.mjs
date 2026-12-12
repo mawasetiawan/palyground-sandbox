@@ -11,7 +11,7 @@ import {markEquipment,applyAssetRequirements,mirrorMorphs} from './avatar-requir
 import {hueValue,colorValue,applyAvatarHues,releaseAvatarHues as releaseHues} from './avatar-hue.mjs?v=0.3.55';
 const avatarSmartParts=new WeakMap();
 export function releaseAvatarHues(root){releaseHues(root);for(const part of avatarSmartParts.get(root)||[])releaseSmartMaterial(part);if(root)avatarSmartParts.delete(root)}
-import {locomotionSlot,loopHeight,motionRootName} from './in-place.mjs?v=0.3.44';
+import {locomotionSlot,loopHeight,motionRootName} from './in-place.mjs?v=0.3.91';
 import {ACCESSORY_SLOTS,SIDE_SLOTS,SIDE_OPTIONS,accessorySlot,sideOfBone,oppositeBoneKey,mirrorChoices} from './accessory-slots.mjs?v=0.3.55';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';

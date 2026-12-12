@@ -1,7 +1,8 @@
-import {sanitizeTransition,defaultBlend} from './animation-transition-rules.mjs?v=0.3.88';
+import {isDirectionalWalk,WALK_DIRECTIONS} from './aim-walk.mjs?v=0.3.91';
+import {sanitizeTransition,defaultBlend} from './animation-transition-rules.mjs?v=0.3.91';
 import {sanitizeCurve} from './animation-curve-policy.mjs?v=0.3.87';
 // Visual playback settings and per-player one-shot continuation. No authoritative simulation writes.
-export const PLAYBACK_SLOTS=['idle','move','walk','run','fly_idle','fly_move','dash_loop','prone_idle','jump','fall','land','hit','throw','pickup','holding','holding_small','holding_heavy','hit_reaction','charge','interact','death'];
+export const PLAYBACK_SLOTS=['idle','move','walk',...WALK_DIRECTIONS.map(d=>d.id),'run','fly_idle','fly_move','dash_loop','prone_idle','jump','fall','land','hit','throw','pickup','holding','holding_small','holding_heavy','hit_reaction','charge','interact','death'];
 export const PLAYBACK_MODES=['loop','once','hold'];
 export const DEFAULT_MODES=Object.freeze({idle:'loop',move:'loop',walk:'loop',run:'loop',fly_idle:'loop',fly_move:'loop',dash_loop:'loop',prone_idle:'loop',jump:'once',fall:'loop',land:'once',hit:'once',throw:'once',pickup:'once',holding:'loop',holding_small:'loop',holding_heavy:'loop',hit_reaction:'once',charge:'loop',interact:'once',death:'hold'});
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -9,15 +10,15 @@ const finite=n=>typeof n==='number'&&Number.isFinite(n);
 export function playbackSettings(raw){
  let p=raw;if(typeof p==='string'){try{p=JSON.parse(p)}catch{p={}}}
  const result={};for(const k of new Set([...PLAYBACK_SLOTS,...Object.keys(p||{}).filter(k=>/^[a-z][a-z0-9_]{0,47}$/.test(k))])){const v=p?.[k];if(!v||typeof v!=='object')continue;const row=k.startsWith('transition_')?sanitizeTransition(v):sanitizeCurve(v);if(k.startsWith('transition_')){if(Object.keys(row).length)result[k]=row;continue}
- if(!['death','hit_reaction','holding_small','holding_heavy'].includes(k)&&PLAYBACK_MODES.includes(v.mode))row.mode=v.mode;
+ if(!isDirectionalWalk(k)&&!['death','hit_reaction','holding_small','holding_heavy'].includes(k)&&PLAYBACK_MODES.includes(v.mode))row.mode=v.mode;
  if(finite(v.rate))row.rate=clamp(v.rate,.1,3);
  for(const key of ['blendIn','blendOut'])if(finite(v[key]))row[key]=clamp(v[key],0,1);
  if(Object.keys(row).length)result[k]=row}
  return result
 }
 export function playbackRule(config,slot,layers={},overlay=false){
- const defaults=overlay?(finite(layers.blend)?layers.blend:.15):defaultBlend(slot),v=config?.[slot]||{};
- return {mode:slot==='death'?'hold':slot==='hit_reaction'?'once':['holding_small','holding_heavy'].includes(slot)?'loop':v.mode||DEFAULT_MODES[slot]||(/^hit_combo_/.test(slot)?'once':'loop'),rate:v.rate??1,blendIn:v.blendIn??defaults,blendOut:v.blendOut??defaults}
+ const directional=isDirectionalWalk(slot),defaults=overlay?(finite(layers.blend)?layers.blend:.15):defaultBlend(directional?'walk':slot),v=directional?{...config?.walk,...config?.[slot]}:config?.[slot]||{};
+ return {mode:directional?'loop':slot==='death'?'hold':slot==='hit_reaction'?'once':['holding_small','holding_heavy'].includes(slot)?'loop':v.mode||DEFAULT_MODES[slot]||(/^hit_combo_/.test(slot)?'once':'loop'),rate:v.rate??1,blendIn:v.blendIn??defaults,blendOut:v.blendOut??defaults}
 }
 const isHolding=k=>['holding','holding_small','holding_heavy'].includes(k);
 const locomotion=new Set(['idle','walk','run','move']);

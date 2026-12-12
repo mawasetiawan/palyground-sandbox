@@ -25,7 +25,7 @@ export function createMatrixGate(){
  function reset(){accepted=null;previous=[];pendingRoute=null;last=null;counts={}}
  function update(targets,ctx,active){
   const raw=ctx.state,env=ctx.matrixEnv||{},cfg=ctx.config||{},resolve=ctx.resolveState||(()=>null);
-  const main=dominant(targets),requested=ground.has(raw)&&main&&ground.has(main.slot)?main.slot:raw;
+  const main=dominant(targets),requested=ctx.walkLock&&raw==='walk'?'walk':ground.has(raw)&&main&&ground.has(main.slot)?main.slot:raw;
   let next=requested,rows=targets,status='allowed',route=null;const from=accepted;
   const choose=state=>{const existing=targets.filter(t=>t.slot===state);return existing.length?normalized(existing):resolve(state)};
   if(from&&from!==requested&&states.has(from)&&states.has(requested)){

@@ -1,7 +1,7 @@
-import {createMatrixGate} from './locomotion-transition-matrix.mjs?v=0.3.88';
+import {createMatrixGate} from './locomotion-transition-matrix.mjs?v=0.3.91';
 import {inheritRuntimeCurves} from './runtime-animation-curves.mjs?v=0.3.87';
 // Normalized, interruption-safe crossfade. No authoritative writes.
-import {createTransitionController} from './animation-transition-rules.mjs?v=0.3.88';
+import {createTransitionController} from './animation-transition-rules.mjs?v=0.3.91';
 export function createPoseMixer(mixer,clips,{loopOnce,loopRepeat}){
  const live=new Map(),transition=createTransitionController(),gate=createMatrixGate();let phase=0,primary=null,epoch=null,lastTargets=new Map();
  function drop(key,row){row.ac.stop();if(row.clone)mixer.uncacheAction(row.ac.getClip());live.delete(key)}

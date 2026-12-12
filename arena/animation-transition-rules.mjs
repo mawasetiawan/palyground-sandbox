@@ -1,4 +1,4 @@
-import {sanitizeMatrixFields} from './locomotion-transition-matrix.mjs?v=0.3.88';
+import {sanitizeMatrixFields} from './locomotion-transition-matrix.mjs?v=0.3.91';
 // State-to-state visual blending, independent of gameplay conditions.
 export const TRANSITION_CURVES=['linear','smoothstep','smootherstep','cosine'];
 export const TRANSITION_STATES=['idle','walk','run','move','jump','fall','land','dash_loop','prone_idle','fly_idle','fly_move','hit','hit_reaction','charge','throw','pickup','interact','death'];
@@ -19,7 +19,7 @@ export function createTransitionController(){
  const mix=(a,b,t)=>normalize(new Map([...new Set([...a.keys(),...b.keys()])].map(k=>[k,(a.get(k)||0)*(1-t)+(b.get(k)||0)*t])));
  function reset(){weights=new Map();destination=new Map();active=null;previous=null;signature=null;serial=0}
  function update(targets,dt,context){
-  const desired=normalize(new Map(targets.map(t=>[t.key,t.weight]))),state=context.state,rule=context.rule,config=context.config||{},sig=JSON.stringify([state,[...desired.keys()].sort()]);
+  const desired=normalize(new Map(targets.map(t=>[t.key,t.weight]))),state=context.state,rule=context.rule,config=context.config||{},sig=JSON.stringify([state,context.continuousGait&&gait.has(state)?'gait':[...desired.keys()].sort()]);
   dt=Math.max(0,dt);
   if(!previous||!weights.size){weights=desired;destination=desired;previous={state,rule};signature=sig;active=null;return weights}
   if(sig!==signature){const r=transitionRule(config,previous.state,state,previous.rule,rule);active={...r,id:++serial,from:previous.state,to:state,elapsed:0,alpha:0,source:new Map(weights),interrupted:!!active};destination=desired;signature=sig;

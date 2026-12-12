@@ -12,7 +12,7 @@ const collisionModule=()=>import('./scene-collision.mjs?v=0.3.56');
 const prepareCollision=async c=>(await collisionModule()).prepareWorldCollision(c),bindPrepared=async(w,p)=>(await collisionModule()).bindPreparedCollision(w,p);
 import {resolveReactionTiming,resolveAttackCombo} from './reaction-timing.mjs?v=0.3.56';
 import {createHostClock} from './host-clock.mjs?v=0.2.3';
-export const PROTOCOL='0.3.95';
+export const PROTOCOL='0.3.96';
 export async function connectNetwork(callbacks={},options={}){
  const transport=await resolveNetworkTransport(options.transportFactory);
  const {R,systemRef,push,onValue,onDisconnect,serverTimestamp,query,limitToLast,tagged,set,update,remove,get,runTransaction,login}=transport;

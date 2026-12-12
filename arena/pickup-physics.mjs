@@ -1,3 +1,4 @@
+import {physicsMass} from './vehicle-contact.mjs?v=0.3.98';
 import {constraintPoseSignature} from './constraint-physics.mjs?v=0.3.94';
 import {actorHeight,actorRadius} from './actor-effects.mjs?v=0.3.44';
 import {itemCollision,moveFittedItem,proxyCenter,itemPairContact,legacyGroundProxy,itemTouchesActor} from './item-collision.mjs?v=0.3.48';
@@ -17,7 +18,7 @@ export function stepPickupPhysics(w,c,dt,collider,floorEnabled=true){
  for(const id of [...cache.keys()])if(!w.items[id]||w.items[id].state!=='ground'||['interact','constraint'].includes(w.items[id].kind))cache.delete(id);
  for(const [id,o] of Object.entries(w.items)){if(o.state!=='ground'||['interact','constraint'].includes(o.kind))continue;const row=itemActor(w,id),d=itemDefinition(w,o,c),r=clamp(d.hitRadius*Math.max(row?.scale?.[0]||1,row?.scale?.[2]||1),.12,1.5),shape=itemCollision(w,id);let s=cache.get(id);if(!s){s={sleep:false,quiet:0,last:null};cache.set(id,s)}if(s.last&&(o.x!==s.last[0]||o.y!==s.last[1]||o.z!==s.last[2]||(s.sleep&&speed(o)>EPS))){s.sleep=false;s.quiet=0}
  for(const p of players){if(shape?((p.y||0)+c.playerHeight<o.y+shape.min[1]||(p.y||0)>o.y+shape.max[1]):Math.abs((p.y||0)-o.y)>c.playerHeight)continue;const center=shape?proxyCenter(shape):[0,r,0],dx=o.x+center[0]-p.x,dz=o.z+center[2]-p.z,len=Math.hypot(dx,dz),reach=c.playerRadius+r+.08;if(shape?itemTouchesActor(shape,[o.x,o.y,o.z],p,actorRadius(p,c),actorHeight(p,c),.08):len<reach){const nx=len>.001?dx/len:(p.inputX||1),nz=len>.001?dz/len:(p.inputZ||0),toward=(p.inputX||0)*nx+(p.inputZ||0)*nz;if(toward>.03){const impulse=Math.min(2.8,c.moveSpeed*toward*(o.kind==='heavy'?.28:.48));o.vx=(o.vx||0)+nx*impulse*dt*10;o.vz=(o.vz||0)+nz*impulse*dt*10;s.sleep=false;s.quiet=0}}}
- active.push({id,o,s,r,shape,mass:o.kind==='heavy'?3:1,supported:false});}
+ active.push({id,o,s,r,shape,mass:physicsMass(d),supported:false});}
  for(const a of active){const {id,o,s,r,shape}=a;if(s.sleep){a.supported=true;continue}o.vx=clamp(o.vx||0,-20,20);o.vz=clamp(o.vz||0,-20,20);o.vy=Math.max(-35,(o.vy||0)-9.8*dt);const start={x:o.x,y:o.y||0,z:o.z},delta={x:o.vx*dt,y:o.vy*dt,z:o.vz*dt};let m;
  if(shape)m=moveFittedItem(collider,shape,start,delta,floorEnabled);else if(collider)m=moveMeshCapsule(collider,start,delta,r,2*r,floorEnabled);else{let y=start.y+delta.y;const supported=floorEnabled&&y<=0&&o.vy<=0;if(supported)y=0;m={x:start.x+delta.x,y,z:start.z+delta.z,grounded:supported,wall:false,ceiling:false}}
  o.x=clamp(m.x,-edge,edge);o.z=clamp(m.z,-edge,edge);o.y=m.y;a.supported=m.grounded;

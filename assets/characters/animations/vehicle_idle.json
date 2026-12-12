@@ -1,0 +1,7 @@
+{
+  "schema": "roundbox.animation-slot/1",
+  "slot": "vehicle_idle",
+  "glb": "assets/library/model/animation.vehicle_idle/c5cebd75-d1cb-4574-a1f8-9490e52b1335-driver_vehicle_idle.glb",
+  "clip": "Animation",
+  "action": "driver_vehicle_idle"
+}

@@ -1,0 +1,7 @@
+{
+  "schema": "roundbox.animation-slot/1",
+  "slot": "vehicle_enter",
+  "glb": "assets/library/model/animation.vehicle_enter/6341986e-fb3d-4a9b-84ab-ce79e441506f-driver_vehicle_enter.glb",
+  "clip": "Animation",
+  "action": "driver_vehicle_enter"
+}

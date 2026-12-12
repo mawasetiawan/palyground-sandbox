@@ -14,7 +14,7 @@ export function normalizePossession(raw={}){
  for(const [key,fields] of [['vehicle',VEHICLE_FIELDS],['mounted',MOUNT_FIELDS]]){const src=v[key]||{},vals={};for(const [k,[d,a,b]] of Object.entries(fields))vals[k]=num(src[k],d,a,b);out[key]=vals}
  const slots={};for(const phase of POSSESSION_PHASES){const s=v.animations?.[phase];slots[phase]=typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)?s:preset+'_'+phase}out.animations=slots;
  out.wheels={};for(const [id,role] of Object.entries(v.wheels||{}).slice(0,64))if(/^[\d.]+:[\da-f]+$/.test(id)&&WHEEL_ROLES.includes(role))out.wheels[id]=role;
- out.spinSign=v.spinSign===-1?-1:1;out.mountClips={idle:typeof v.mountClips?.idle==='string'?v.mountClips.idle.slice(0,120):'',move:typeof v.mountClips?.move==='string'?v.mountClips.move.slice(0,120):''};return out
+ if(['directional','classic'].includes(v.vehicle?.controlMode))out.vehicle.controlMode=v.vehicle.controlMode;if(['legacy','box','circle','convex','exact'].includes(v.proxy))out.proxy=v.proxy;out.spinSign=v.spinSign===-1?-1:1;out.mountClips={idle:typeof v.mountClips?.idle==='string'?v.mountClips.idle.slice(0,120):'',move:typeof v.mountClips?.move==='string'?v.mountClips.move.slice(0,120):''};return out
 }
 export function localPoint(o,row,point){
  const [rx,ry,rz]=(row?.rotation||[0,0,0]).map(a=>a*Math.PI/180),s=row?.scale||[1,1,1],a=(o.angle??ry)-ry;let [x,y,z]=point.map((v,i)=>v*s[i]);
@@ -25,6 +25,15 @@ export const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 export const approachValue=(a,b,max)=>a+Math.sign(b-a)*Math.min(Math.abs(b-a),max);
 export function driveStep(o,d,input,dt){
  const a=o.angle||0;
+ if(d.preset==='vehicle'&&d.vehicle.controlMode!=='classic'){
+  const v=d.vehicle,x=Number(input.x)||0,z=Number(input.z)||0,mag=Math.min(1,Math.hypot(x,z)),error=mag>.02?angleDelta(a,Math.atan2(x,z)):0,old=o.driveSpeed||0;
+  // Camera-relative movement intent, with a bounded yaw response at rest.
+  const rate=v.steerRate*Math.PI/180,limit=v.steerAngle*Math.PI/180,steer=approachValue(o.steer||0,clamp(error,-limit,limit),rate*dt);
+  const maxYaw=Math.min(rate,Math.max(rate*.35,Math.abs(old)/v.wheelbase*Math.tan(limit)));
+  const delta=clamp(error,-maxYaw*dt,maxYaw*dt),angle=angleDelta(0,a+delta),remaining=Math.abs(angleDelta(angle,Math.atan2(x,z)));
+  const target=mag>.02?mag*v.maxSpeed*Math.max(0,Math.cos(remaining)):0,speed=approachValue(old,target,(mag<=.02?v.drag:target<old?v.brake:v.acceleration)*dt);
+  return {angle,driveSpeed:speed,steer,dx:Math.sin(angle)*speed*dt,dz:Math.cos(angle)*speed*dt}
+ }
  if(d.preset==='vehicle'){
   const v=d.vehicle,throttle=clamp(input.z||0,-1,1),steering=clamp(input.x||0,-1,1),target=throttle>=0?throttle*v.maxSpeed:throttle*v.reverseSpeed,old=o.driveSpeed||0;
   const rate=Math.abs(throttle)<.01?v.drag:old*target<0||Math.abs(target)<Math.abs(old)?v.brake:v.acceleration;

@@ -257,6 +257,54 @@
       "label": "Walk -45° · Forward Left",
       "mode": "loop",
       "event": "walk"
+    },
+    {
+      "id": "vehicle_enter",
+      "label": "Vehicle · Enter",
+      "mode": "once",
+      "event": "vehicle_enter"
+    },
+    {
+      "id": "vehicle_idle",
+      "label": "Vehicle · Idle",
+      "mode": "loop",
+      "event": "vehicle_idle"
+    },
+    {
+      "id": "vehicle_move",
+      "label": "Vehicle · Move",
+      "mode": "loop",
+      "event": "vehicle_move"
+    },
+    {
+      "id": "vehicle_exit",
+      "label": "Vehicle · Exit",
+      "mode": "once",
+      "event": "vehicle_exit"
+    },
+    {
+      "id": "mounted_enter",
+      "label": "Mounted · Enter",
+      "mode": "once",
+      "event": "mounted_enter"
+    },
+    {
+      "id": "mounted_idle",
+      "label": "Mounted · Idle",
+      "mode": "loop",
+      "event": "mounted_idle"
+    },
+    {
+      "id": "mounted_move",
+      "label": "Mounted · Move",
+      "mode": "loop",
+      "event": "mounted_move"
+    },
+    {
+      "id": "mounted_exit",
+      "label": "Mounted · Exit",
+      "mode": "once",
+      "event": "mounted_exit"
     }
   ],
   "animationSlotSchema": "roundbox.animation-catalog/1",

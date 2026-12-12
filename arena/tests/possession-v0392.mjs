@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {normalizePossession,driveStep,localPoint} from '../possession-config.mjs';
+import {looseParts} from '../wheel-topology.mjs';
+import {encodeWorld,decodeWorld} from '../network-binary.mjs';
+const d=normalizePossession(),step=driveStep({angle:0},d,{x:1,z:1},.05);assert.ok(step.driveSpeed>0&&step.dx>0&&step.dz>0);assert.equal(driveStep({angle:0},d,{x:1,z:0},.05).angle,0);
+const rev=driveStep({angle:0},d,{x:1,z:-1},.05);assert.ok(rev.driveSpeed<0&&rev.angle<0);assert.equal(driveStep({angle:0,driveSpeed:4},d,{z:-1},.1).driveSpeed,3);
+const q=localPoint({x:1,y:0,z:2,angle:Math.PI/2},{rotation:[0,0,0],scale:[2,1,1]},[0,1,1]);assert.ok(Math.abs(q.x-2)<1e-8&&Math.abs(q.z-2)<1e-8&&q.y===1);
+const mesh=[0,0,0,1,0,0,0,1,0, 1,0,0,1,1,0,0,1,0, 4,0,0,5,0,0,4,1,0];assert.equal(looseParts(mesh,null).length,2);assert.equal(looseParts(mesh,null)[0].triangles.length,2);assert.equal(looseParts(mesh,[0,1,2,3,4,5,6,7,8]).length,2);
+const w={players:{p:{possession:{itemId:'car',phase:'active',phaseAt:123,safe:[0,0,0]}}},items:{car:{state:'possessed',angle:1,driveSpeed:3,useBy:'p',wheelRoll:.5}}};assert.equal(JSON.stringify(decodeWorld(encodeWorld(w)).players.p.possession),JSON.stringify(w.players.p.possession));assert.equal(decodeWorld(encodeWorld(w)).items.car.useBy,'p');
+console.log('Possession controller math, wheel loose-part topology, anchor and RB1 checks passed');

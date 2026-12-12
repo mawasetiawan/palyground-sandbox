@@ -1,0 +1,36 @@
+// Data-driven class compatibility: preserve existing serialized type/kind.
+export const classOf=(row,definition)=>{const t=row?.type||row?.actorType,k=definition?.kind||row?.kind;return ['player','npc','enemy'].includes(t)?{class:'Character',subclass:t}:t==='item'||k?{class:'Interactable',subclass:k==='constraint'?'Constraint':k==='consume'?'Consumable':k==='interact'?'Timed Interaction':'Throwable'}:{class:'World',subclass:t||'scene'}};
+export const POSSESSION_PHASES=['enter','idle','move','exit'];
+export const POSSESSION_SLOTS=['vehicle','mounted'].flatMap(p=>POSSESSION_PHASES.map(s=>({id:p+'_'+s,label:(p==='vehicle'?'Vehicle':'Mounted')+' · '+s[0].toUpperCase()+s.slice(1),mode:['enter','exit'].includes(s)?'once':'loop',event:p+'_'+s})));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d;
+const vector=(v,d)=>d.map((x,i)=>num(v?.[i],x,-20,20));
+export const VEHICLE_FIELDS={maxSpeed:[12,.5,40,.1],reverseSpeed:[4,.5,15,.1],acceleration:[5,.1,30,.1],brake:[10,.1,40,.1],drag:[1.5,.1,15,.1],wheelbase:[2.4,.25,12,.05],steerAngle:[32,1,65,1],steerRate:[100,5,360,5],wheelRadius:[.35,.05,3,.01],gravity:[16,1,40,.1]};
+export const MOUNT_FIELDS={maxSpeed:[6,.5,18,.1],walkSpeed:[2.5,.2,12,.1],acceleration:[16,1,60,.1],turnRate:[540,30,1440,10],jumpSpeed:[4.5,0,12,.1],gravity:[16,1,40,.1]};
+export const COMMON_FIELDS={approachSpeed:[2.6,.2,10,.1],enterSeconds:[.65,.1,5,.05],exitSeconds:[.65,.1,5,.05],approachTimeout:[6,1,20,.5],radius:[.85,.15,5,.05],height:[1.2,.3,6,.05],facing:[0,-180,180,1]};
+export const WHEEL_ROLES=['FL','FR','RL','RR'];
+export function normalizePossession(raw={}){
+ const v=raw||{},preset=v.preset==='mounted'?'mounted':'vehicle',defaults={approach:[-1.4,0,0],seat:[0,.65,0],exit:[-1.4,0,0]},out={preset,approach:vector(v.approach,defaults.approach),seat:vector(v.seat,defaults.seat),exit:vector(v.exit,defaults.exit)};
+ for(const [k,[d,a,b]] of Object.entries(COMMON_FIELDS))out[k]=num(v[k],d,a,b);
+ for(const [key,fields] of [['vehicle',VEHICLE_FIELDS],['mounted',MOUNT_FIELDS]]){const src=v[key]||{},vals={};for(const [k,[d,a,b]] of Object.entries(fields))vals[k]=num(src[k],d,a,b);out[key]=vals}
+ const slots={};for(const phase of POSSESSION_PHASES){const s=v.animations?.[phase];slots[phase]=typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)?s:preset+'_'+phase}out.animations=slots;
+ out.wheels={};for(const [id,role] of Object.entries(v.wheels||{}).slice(0,64))if(/^[\d.]+:[\da-f]+$/.test(id)&&WHEEL_ROLES.includes(role))out.wheels[id]=role;
+ out.spinSign=v.spinSign===-1?-1:1;return out
+}
+export function localPoint(o,row,point){
+ const [rx,ry,rz]=(row?.rotation||[0,0,0]).map(a=>a*Math.PI/180),s=row?.scale||[1,1,1],a=(o.angle??ry)-ry;let [x,y,z]=point.map((v,i)=>v*s[i]);
+ [x,y]=[x*Math.cos(rz)-y*Math.sin(rz),x*Math.sin(rz)+y*Math.cos(rz)];[x,z]=[x*Math.cos(ry)+z*Math.sin(ry),-x*Math.sin(ry)+z*Math.cos(ry)];[y,z]=[y*Math.cos(rx)-z*Math.sin(rx),y*Math.sin(rx)+z*Math.cos(rx)];
+ return {x:o.x+x*Math.cos(a)+z*Math.sin(a),y:(o.y||0)+y,z:o.z-x*Math.sin(a)+z*Math.cos(a)}
+}
+export const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+export const approachValue=(a,b,max)=>a+Math.sign(b-a)*Math.min(Math.abs(b-a),max);
+export function driveStep(o,d,input,dt){
+ const a=o.angle||0;
+ if(d.preset==='vehicle'){
+  const v=d.vehicle,throttle=clamp(input.z||0,-1,1),steering=clamp(input.x||0,-1,1),target=throttle>=0?throttle*v.maxSpeed:throttle*v.reverseSpeed,old=o.driveSpeed||0;
+  const rate=Math.abs(throttle)<.01?v.drag:old*target<0||Math.abs(target)<Math.abs(old)?v.brake:v.acceleration;
+  const speed=approachValue(old,target,rate*dt),steer=approachValue(o.steer||0,steering*v.steerAngle*Math.PI/180,v.steerRate*Math.PI/180*dt),delta=speed/v.wheelbase*Math.tan(steer)*dt,angle=a+delta;
+  return {angle,driveSpeed:speed,steer,dx:Math.sin(a+delta*.5)*speed*dt,dz:Math.cos(a+delta*.5)*speed*dt}
+ }
+ const v=d.mounted,x=input.x||0,z=input.z||0,mag=Math.min(1,Math.hypot(x,z)),speed=approachValue(o.driveSpeed||0,mag*(input.walk?v.walkSpeed:v.maxSpeed),v.acceleration*dt),target=mag>.02?Math.atan2(x,z):a,angle=a+clamp(angleDelta(a,target),-v.turnRate*Math.PI/180*dt,v.turnRate*Math.PI/180*dt);
+ return {angle,driveSpeed:speed,steer:0,dx:Math.sin(angle)*speed*dt,dz:Math.cos(angle)*speed*dt}
+}

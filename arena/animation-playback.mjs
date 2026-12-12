@@ -1,10 +1,11 @@
+import {POSSESSION_SLOTS} from './possession-config.mjs?v=0.3.92';
 import {isDirectionalWalk,WALK_DIRECTIONS} from './aim-walk.mjs?v=0.3.91';
 import {sanitizeTransition,defaultBlend} from './animation-transition-rules.mjs?v=0.3.91';
 import {sanitizeCurve} from './animation-curve-policy.mjs?v=0.3.87';
 // Visual playback settings and per-player one-shot continuation. No authoritative simulation writes.
-export const PLAYBACK_SLOTS=['idle','move','walk',...WALK_DIRECTIONS.map(d=>d.id),'run','fly_idle','fly_move','dash_loop','prone_idle','jump','fall','land','hit','throw','pickup','holding','holding_small','holding_heavy','hit_reaction','charge','interact','death'];
+export const PLAYBACK_SLOTS=['idle','move','walk',...WALK_DIRECTIONS.map(d=>d.id),'run','fly_idle','fly_move','dash_loop','prone_idle','jump','fall','land','hit','throw','pickup','holding','holding_small','holding_heavy','hit_reaction','charge','interact','death',...POSSESSION_SLOTS.map(s=>s.id)];
 export const PLAYBACK_MODES=['loop','once','hold'];
-export const DEFAULT_MODES=Object.freeze({idle:'loop',move:'loop',walk:'loop',run:'loop',fly_idle:'loop',fly_move:'loop',dash_loop:'loop',prone_idle:'loop',jump:'once',fall:'loop',land:'once',hit:'once',throw:'once',pickup:'once',holding:'loop',holding_small:'loop',holding_heavy:'loop',hit_reaction:'once',charge:'loop',interact:'once',death:'hold'});
+export const DEFAULT_MODES=Object.freeze({idle:'loop',move:'loop',walk:'loop',run:'loop',fly_idle:'loop',fly_move:'loop',dash_loop:'loop',prone_idle:'loop',jump:'once',fall:'loop',land:'once',hit:'once',throw:'once',pickup:'once',holding:'loop',holding_small:'loop',holding_heavy:'loop',hit_reaction:'once',charge:'loop',interact:'once',death:'hold',...Object.fromEntries(POSSESSION_SLOTS.map(s=>[s.id,s.mode]))});
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 export function playbackSettings(raw){
@@ -41,6 +42,7 @@ export function createPlaybackTracker(){
   // The elapsed clock advances only while the corresponding visual clip was selected.
   for(const rec of [base,over])if(rec)rec.elapsed+=Math.max(0,dt)*rec.plan.rule.rate;
   let next={...raw,rule:playbackRule(config,raw.playbackSlot||(raw.hasClip===false?'idle':raw.state),layers,false)};
+  if(raw.constraintMode)next.rule={...next.rule,mode:raw.constraintMode};
   if(raw.state==='hit_reaction'&&p.reactionRate>0&&raw.hasClip)next.rule={...next.rule,rate:p.reactionRate,mode:'once'};
   if(raw.state==='hit'&&raw.hasClip&&p.attackRate>0)next.rule={...next.rule,mode:'once',rate:p.attackRate};if(raw.overlay){next.overlay={...raw.overlay,rule:playbackRule(config,raw.overlay.playbackSlot||raw.overlay.event,layers,true)};if(raw.overlay.event==='hit'&&p.attackRate>0)next.overlay.rule={...next.overlay.rule,mode:'once',rate:p.attackRate}}
   const free=locomotion.has(raw.state)&&isLocomotion(p);

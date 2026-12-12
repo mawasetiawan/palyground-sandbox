@@ -54,3 +54,6 @@ C: pure host constraint lifecycle + movement adapter and collision test fixtures
 D: animation profile slots + captured timing + crossfade, missing-slot policy, no modification to GLB source. Existing locomotion, Aim Walk, combat, holding, throw, consume, AI modular appearance regression.
 E: wire roundtrip/deltas and in-browser host + two guests, simultaneous interaction, 10Hz interpolation, cancellation, disconnect, rematch, cross-session diff. Measure performance and collision, not just unit weights.
 Do not claim implementation or browser/multiplayer validation from this document. This is a design/audit handoff for the next approved feature implementation.
+
+## Implementation status: 0.3.92 / 0.3.92a
+Character Follows Interactable possession MVP now implemented. Read PROGRESS_0.3.92.ctx for exact capabilities, limitations, regression tests and protocol. Earlier sections remain design/audit record; Item Follows Character still future work.

@@ -14,7 +14,7 @@ export function normalizePossession(raw={}){
  for(const [key,fields] of [['vehicle',VEHICLE_FIELDS],['mounted',MOUNT_FIELDS]]){const src=v[key]||{},vals={};for(const [k,[d,a,b]] of Object.entries(fields))vals[k]=num(src[k],d,a,b);out[key]=vals}
  const slots={};for(const phase of POSSESSION_PHASES){const s=v.animations?.[phase];slots[phase]=typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)?s:preset+'_'+phase}out.animations=slots;
  out.wheels={};for(const [id,role] of Object.entries(v.wheels||{}).slice(0,64))if(/^[\d.]+:[\da-f]+$/.test(id)&&WHEEL_ROLES.includes(role))out.wheels[id]=role;
- out.spinSign=v.spinSign===-1?-1:1;return out
+ out.spinSign=v.spinSign===-1?-1:1;out.mountClips={idle:typeof v.mountClips?.idle==='string'?v.mountClips.idle.slice(0,120):'',move:typeof v.mountClips?.move==='string'?v.mountClips.move.slice(0,120):''};return out
 }
 export function localPoint(o,row,point){
  const [rx,ry,rz]=(row?.rotation||[0,0,0]).map(a=>a*Math.PI/180),s=row?.scale||[1,1,1],a=(o.angle??ry)-ry;let [x,y,z]=point.map((v,i)=>v*s[i]);
@@ -28,7 +28,7 @@ export function driveStep(o,d,input,dt){
  if(d.preset==='vehicle'){
   const v=d.vehicle,throttle=clamp(input.z||0,-1,1),steering=clamp(input.x||0,-1,1),target=throttle>=0?throttle*v.maxSpeed:throttle*v.reverseSpeed,old=o.driveSpeed||0;
   const rate=Math.abs(throttle)<.01?v.drag:old*target<0||Math.abs(target)<Math.abs(old)?v.brake:v.acceleration;
-  const speed=approachValue(old,target,rate*dt),steer=approachValue(o.steer||0,steering*v.steerAngle*Math.PI/180,v.steerRate*Math.PI/180*dt),delta=speed/v.wheelbase*Math.tan(steer)*dt,angle=a+delta;
+  const speed=approachValue(old,target,rate*dt),steer=approachValue(o.steer||0,steering*v.steerAngle*Math.PI/180,v.steerRate*Math.PI/180*dt),delta=speed/v.wheelbase*Math.tan(steer)*dt,angle=angleDelta(0,a+delta);
   return {angle,driveSpeed:speed,steer,dx:Math.sin(a+delta*.5)*speed*dt,dz:Math.cos(a+delta*.5)*speed*dt}
  }
  const v=d.mounted,x=input.x||0,z=input.z||0,mag=Math.min(1,Math.hypot(x,z)),speed=approachValue(o.driveSpeed||0,mag*(input.walk?v.walkSpeed:v.maxSpeed),v.acceleration*dt),target=mag>.02?Math.atan2(x,z):a,angle=a+clamp(angleDelta(a,target),-v.turnRate*Math.PI/180*dt,v.turnRate*Math.PI/180*dt);

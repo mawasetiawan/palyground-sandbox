@@ -18,10 +18,11 @@ export function createWheelRig(root,assignments={},preview=false){
  const parts=scanWheelParts(root),known=new Set(parts.map(p=>p.id));if(!preview&&Object.keys(assignments).some(id=>!known.has(id)))throw Error('Wheel mapping is stale; rescan the GLB');
  const rig=new THREE.Group(),meshes=new Map(),wheels=new Map(),original=new Map(),geometries=[],materials=[];root.add(rig);
  const selectedNodes=new Set(parts.filter(p=>preview||assignments[p.id]).map(p=>p.node));
- for(const part of parts){if(!selectedNodes.has(part.node))continue;if(!original.has(part.node)){original.set(part.node,part.node.visible);part.node.visible=false}
+ for(const part of parts){if(!selectedNodes.has(part.node))continue;if(!original.has(part.node))original.set(part.node,part.node.geometry)
  const g=componentGeometry(part);geometries.push(g);let mat=part.node.material;if(preview){mat=(Array.isArray(mat)?mat:[mat]).map(m=>{const a=m.clone();materials.push(a);return a});if(!Array.isArray(part.node.material))mat=mat[0]}
  const mesh=new THREE.Mesh(g,mat);mesh.castShadow=mesh.receiveShadow=true;mesh.userData.partId=part.id;meshes.set(part.id,mesh);rig.add(mesh)
  }
+ for(const [node] of original){const empty=new THREE.BufferGeometry();empty.setAttribute('position',new THREE.Float32BufferAttribute([],3));node.geometry=empty;geometries.push(empty)}
  if(!preview)for(const role of ['FL','FR','RL','RR']){const chosen=parts.filter(p=>assignments[p.id]===role),bounds=new THREE.Box3();for(const part of chosen)bounds.union(part.bounds);if(!chosen.length)continue;const pivot=bounds.getCenter(new THREE.Vector3()),steer=new THREE.Group(),roll=new THREE.Group();steer.position.copy(pivot);rig.add(steer);steer.add(roll);for(const part of chosen){const mesh=meshes.get(part.id);mesh.position.copy(pivot).multiplyScalar(-1);roll.add(mesh)}wheels.set(role,{steer,roll})}
- return {parts,meshes,wheels,update(angle,roll,sign=1){for(const [role,w] of wheels){w.steer.rotation.y=role.startsWith('F')?angle:0;w.roll.rotation.x=roll*sign}},dispose(){rig.removeFromParent();for(const [node,visible] of original)node.visible=visible;for(const g of geometries)g.dispose();for(const m of materials)m.dispose()}}
+ return {parts,meshes,wheels,update(angle,roll,sign=1){for(const [role,w] of wheels){w.steer.rotation.y=role.startsWith('F')?angle:0;w.roll.rotation.x=roll*sign}},dispose(){rig.removeFromParent();for(const [node,geometry] of original)node.geometry=geometry;for(const g of geometries)g.dispose();for(const m of materials)m.dispose()}}
 }

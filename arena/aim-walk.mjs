@@ -11,7 +11,9 @@ export const WALK_CATALOG=WALK_DIRECTIONS.map(d=>({id:d.id,label:'Walk '+d.angle
 export function localWalkVector(x,z,yaw=0){
  x=Number(x)||0;z=Number(z)||0;yaw=Number(yaw)||0;const n=Math.max(1,Math.hypot(x,z));x/=n;z/=n;
  const horizontal=x*Math.cos(yaw)-z*Math.sin(yaw),vertical=x*Math.sin(yaw)+z*Math.cos(yaw),magnitude=Math.min(1,Math.hypot(horizontal,vertical));
- return {horizontal,vertical,magnitude,angle:magnitude<.00001?0:Math.atan2(horizontal,vertical)*180/Math.PI}
+ // World/actor +Z is forward; anatomical right is actor-local -X.
+ // Keep raw local X for diagnostics, but slot angles are right-positive.
+ return {horizontal,vertical,magnitude,angle:magnitude<.00001?0:Math.atan2(-horizontal,vertical)*180/Math.PI}
 }
 export function directionWeights(angle){
  const a=((Number(angle)||0)%360+360)%360,i=Math.floor(a/45),t=(a-i*45)/45;

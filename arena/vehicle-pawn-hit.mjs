@@ -1,6 +1,6 @@
-// Host-only knockback, no HP change or new persisted runtime fields.
+// Host-only contact; damage is applied through core.damage, with shared impact cooldown.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-export const ACTOR_HIT_FIELDS={minSpeed:[.6,0,20,.1],force:[.85,0,3,.05],maxSpeed:[10,0,25,.1],duration:[.45,.05,2,.05],cooldown:[.65,.1,3,.05]};
+export const ACTOR_HIT_FIELDS={minSpeed:[.6,0,20,.1],damage:[15,0,200,1],force:[.85,0,3,.05],maxSpeed:[10,0,25,.1],duration:[.45,.05,2,.05],cooldown:[.65,.1,3,.05]};
 export function normalizeActorHit(raw={}){const v=raw&&typeof raw==='object'?raw:{},o={enabled:v.enabled!==false,reaction:v.reaction!==false};for(const [k,[d,a,b]] of Object.entries(ACTOR_HIT_FIELDS))o[k]=typeof v[k]==='number'&&Number.isFinite(v[k])?clamp(v[k],a,b):d;return o}
 const pending=new WeakMap(),motion=new WeakMap();
 export function queueVehiclePawnHit(w,hit,driver,config,dx,dz,dt){if(w.phase!=='playing'||!hit?.id||hit.id===driver||!(dt>0))return false;const p=w.players?.[hit.id],s=normalizeActorHit(config),speed=Math.hypot(dx,dz)/dt;if(!s.enabled||!p||p.hp<=0||p.possession||speed<Math.max(.001,s.minSpeed)||!Number.isFinite(speed))return false;let q=pending.get(w);if(!q)pending.set(w,q=new Map());const old=q.get(hit.id);if(!old||speed>old.speed)q.set(hit.id,{id:hit.id,driver,s,speed,x:dx/(speed*dt),z:dz/(speed*dt)});return true}

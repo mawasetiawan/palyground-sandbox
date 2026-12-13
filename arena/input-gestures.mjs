@@ -1,6 +1,6 @@
 // Shared physical key, independent tap / double tap / hold bindings.
 export const KEY_BEHAVIORS=Object.freeze({keyForward:'hold',keyBack:'hold',keyLeft:'hold',keyRight:'hold',keyInteract:'tap',keyAttack:'hold',keyOrbit:'hold',keyJump:'tap',keyWalk:'tap',keyProne:'hold',keyFlyUp:'hold',keyFlyDown:'hold',keyDash:'tap'});
-export const VEHICLE_BINDINGS=Object.freeze({keyVehicleForward:['KeyW','hold','Accelerate / forward'],keyVehicleBack:['KeyS','hold','Move down / classic reverse'],keyVehicleReverse:['KeyQ','hold','Reverse gear'],keyVehicleLeft:['KeyA','hold','Steer left'],keyVehicleRight:['KeyD','hold','Steer right'],keyVehicleBrake:['Space','hold','Brake'],keyVehicleEnter:['KeyE','tap','Enter vehicle'],keyVehicleExit:['KeyE','tap','Exit / cancel vehicle']});
+export const VEHICLE_BINDINGS=Object.freeze({keyVehicleForward:['KeyW','hold','Accelerate / forward'],keyVehicleBack:['KeyS','hold','Move down / classic reverse'],keyVehicleReverse:['KeyQ','hold','Reverse gear'],keyVehicleLeft:['KeyA','hold','Steer left'],keyVehicleRight:['KeyD','hold','Steer right'],keyVehicleBrake:['Space','hold','Brake'],keyVehicleEnter:['KeyE','tap','Enter vehicle'],keyVehicleExit:['KeyE','tap','Exit / cancel vehicle'],keyVehicleGearUp:['AltLeft','tap','Gear up'],keyVehicleGearDown:['ControlLeft','tap','Gear down']});
 export const VEHICLE_KEYS=Object.keys(VEHICLE_BINDINGS),PAWN_KEYS=Object.keys(KEY_BEHAVIORS),INPUT_KEYS=[...PAWN_KEYS,...VEHICLE_KEYS],GESTURES=['tap','double','hold'];
 export const VEHICLE_DEFAULTS=Object.fromEntries(VEHICLE_KEYS.map(k=>[k,VEHICLE_BINDINGS[k][0]]));
 const vehicleDriveKeys=VEHICLE_KEYS.filter(k=>k!=='keyVehicleEnter');
@@ -19,7 +19,7 @@ export function vehicleAxes(down,joystick={x:0,z:0}){
 export function normalizeVehicleBindings(c,raw){
  const modes=behaviors(c.inputBehaviors),used=new Set([c.keyOrbit]);
  for(const k of vehicleDriveKeys)if(validKey(raw[k]||'')){c[k]=raw[k];used.add(c[k])}
- for(const k of vehicleDriveKeys){if(validKey(raw[k]||''))continue;const wanted=k==='keyVehicleExit'?c.keyInteract:VEHICLE_DEFAULTS[k];c[k]=[wanted,VEHICLE_DEFAULTS[k],...(k==='keyVehicleBack'?['ArrowDown']:[]),'KeyQ','KeyF','KeyR','KeyT','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftRight','ControlRight','Digit8','Digit9'].find(x=>validKey(x)&&!used.has(x));used.add(c[k]);}
+ for(const k of vehicleDriveKeys){if(validKey(raw[k]||''))continue;const wanted=k==='keyVehicleExit'?c.keyInteract:VEHICLE_DEFAULTS[k];c[k]=[wanted,VEHICLE_DEFAULTS[k],...(k==='keyVehicleBack'?['ArrowDown']:[]),'KeyQ','KeyF','KeyR','KeyT','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftRight','ControlRight','AltRight','Digit8','Digit9'].find(x=>validKey(x)&&!used.has(x));used.add(c[k]);}
  if(!validKey(raw.keyVehicleEnter||'')){c.keyVehicleEnter=c.keyInteract;modes.keyVehicleEnter=modes.keyInteract}else c.keyVehicleEnter=raw.keyVehicleEnter;
  if(!validKey(raw.keyVehicleExit||''))modes.keyVehicleExit='tap';
  c.inputBehaviors=JSON.stringify(modes);

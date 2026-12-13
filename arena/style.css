@@ -924,3 +924,6 @@ body.rb3-active>.rb3-fullscreen-toggle{display:block!important;bottom:max(12px,e
 @media(max-height:500px) and (orientation:landscape){.rb3-vehicle-speed{width:112px;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 58px)}.rb3-speed-value strong{font-size:23px}}
 /* PLAY must sit above all transformed carousel cards, with a separate pointer target. */
 #rb3 .rb3-map-rail{z-index:0;isolation:isolate}#rb3 .rb3-lobby-play{z-index:110;pointer-events:auto;touch-action:manipulation}#rb3 .rb3-lobby-play:disabled{cursor:wait;opacity:.7}
+
+/* 0.4.14 gear indicator, existing fixed speed HUD alignment unchanged. */
+.rb3-speed-gear{font:750 11px/1.3 system-ui;letter-spacing:.08em;color:#ffdc55;margin-top:3px;text-align:center}

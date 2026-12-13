@@ -1,4 +1,5 @@
 // Data-driven class compatibility: preserve existing serialized type/kind.
+import {gearTarget} from './vehicle-gears.mjs?v=0.4.14';
 import {normalizeActorHit} from './vehicle-pawn-hit.mjs?v=0.4.04';
 export const classOf=(row,definition)=>{const t=row?.type||row?.actorType,k=definition?.kind||row?.kind;return ['player','npc','enemy'].includes(t)?{class:'Character',subclass:t}:t==='item'||k?{class:'Interactable',subclass:k==='constraint'?'Constraint':k==='consume'?'Consumable':k==='interact'?'Timed Interaction':'Throwable'}:{class:'World',subclass:t||'scene'}};
 export const POSSESSION_PHASES=['enter','idle','move','exit'];
@@ -52,11 +53,11 @@ export function driveStep(o,d,input,dt){
   const rate=v.steerRate*Math.PI/180,limit=v.steerAngle*Math.PI/180,steer=approachValue(o.steer||0,clamp(error,-limit,limit),rate*dt);
   const maxYaw=Math.min(rate,Math.max(rate*.35,Math.abs(old)/v.wheelbase*Math.tan(limit)));
   const delta=clamp(error,-maxYaw*dt,maxYaw*dt),angle=angleDelta(0,a+delta),remaining=Math.abs(angleDelta(angle,heading));
-  const target=mag>.02?mag*v.maxSpeed:0,aligned=old>.1||remaining<Math.PI/2;const speed=vehicleSpeedStep(old,aligned?target:0,v,dt,input.vehicleBrake===true);
+  const target=mag>.02?gearTarget(o,mag*v.maxSpeed,v.maxSpeed):0,aligned=old>.1||remaining<Math.PI/2;const speed=vehicleSpeedStep(old,aligned?target:0,v,dt,input.vehicleBrake===true);
   return {angle,driveSpeed:speed,steer,dx:Math.sin(angle)*speed*dt,dz:Math.cos(angle)*speed*dt}
  }
  if(d.preset==='vehicle'){
-  const v=d.vehicle,throttle=input.vehicleReverse===true?-1:clamp(input.z||0,-1,1),steering=-clamp(input.x||0,-1,1),target=throttle>=0?throttle*v.maxSpeed:throttle*v.reverseSpeed,old=o.driveSpeed||0;
+  const v=d.vehicle,throttle=input.vehicleReverse===true?-1:clamp(input.z||0,-1,1),steering=-clamp(input.x||0,-1,1),target=throttle>=0?gearTarget(o,throttle*v.maxSpeed,v.maxSpeed):throttle*v.reverseSpeed,old=o.driveSpeed||0;
   // +Z is vehicle forward; driver's right is local -X in the right-handed world.
   const speed=vehicleSpeedStep(old,target,v,dt,input.vehicleBrake===true),steer=approachValue(o.steer||0,steering*v.steerAngle*Math.PI/180,v.steerRate*Math.PI/180*dt),delta=speed/v.wheelbase*Math.tan(steer)*dt,angle=angleDelta(0,a+delta);
   return {angle,driveSpeed:speed,steer,dx:Math.sin(a+delta*.5)*speed*dt,dz:Math.cos(a+delta*.5)*speed*dt}

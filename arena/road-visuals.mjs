@@ -5,7 +5,7 @@ import {buildRoadNetwork} from './road-network.mjs?v=0.3.64';
 import {resolveSmartProfile} from './smart-material-policy.mjs?v=0.3.56';
 import {applySmartMaterial,releaseSmartMaterial} from './smart-material.mjs?v=0.3.56';
 import {repositoryVersionedUrl} from './asset-library.mjs?v=0.3.55';
-export function roadInputs(layout){return (layout?.actors||[]).filter(r=>r.type==='route'&&r.road?.enabled).map(r=>({id:r.id,road:r.road,closed:r.closed,points:routeSamples(r,true)}))}
+export function roadInputs(layout){return (layout?.actors||[]).filter(r=>r.type==='route'&&r.road?.enabled).map(r=>({id:r.id,road:r.road,closed:r.closed,points:layout?.gis&&r.id.includes('_c')&&r.id.startsWith('gisroad_')?r.points.flatMap((p,i)=>{if(!i)return [p];const a=r.points[i-1],steps=Math.max(1,Math.ceil(Math.hypot(p[0]-a[0],p[2]-a[2])/4));return Array.from({length:steps},(_,j)=>a.map((v,k)=>v+(p[k]-v)*(j+1)/steps))}):routeSamples(r,true)}))}
 export function createRoadVisuals(parent,prepareShadows,{guides=false,lazyGIS=false,onError=()=>{}}={}){
  const group=new THREE.Group();group.name='Generated Roads';parent.add(group);const entries=new Map(),pending=new Map(),frustum=new THREE.Frustum(),matrix=new THREE.Matrix4();let currentLayout=null,key='',error='',disposed=false;
  function clear(){for(const entry of entries.values()){entry.alive=false;releaseSmartMaterial(entry.surface);entry.root.removeFromParent();const materials=new Set(entry.originals),geometry=new Set();entry.root.traverse(o=>{if(o.geometry)geometry.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m)});for(const g of geometry)g.dispose();for(const m of materials)m.dispose();entry.texture?.dispose()}entries.clear();pending.clear();group.clear()}

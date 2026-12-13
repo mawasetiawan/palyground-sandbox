@@ -19,3 +19,26 @@ const data=convertOSM([{type:'way',id:1,tags:{highway:'residential'},geometry:ge
 assert.equal(data.roads.length,1);assert.equal(data.roads[0].points[0][0],-50);assert.equal(data.buildings.length,1);assert.equal(data.roads[0].points[1][1],16);
 assert.ok(Math.abs(unmercator(...mercator(g.lat,g.lon,16),16)[0]-g.lat)<1e-8);
 console.log('GIS geometry fixtures passed');
+
+
+import {defaultWorldLayout,normalizeActor,normalizeWorldLayout,serializeWorldLayout,routeSamples} from '../world-config.mjs';
+import {generateAreas} from '../area-lots.mjs';
+const cfg={arena:100},doc=defaultWorldLayout(cfg),original=JSON.stringify(doc);
+const gis={version:1,lat:-7.98,lon:112.63,size:100,n:17,base:400,heights:Array(289).fill(10),buildings:[{id:'gis123',points:[[-5,-5],[5,-5],[5,5],[-5,5]]}]};
+const road=normalizeActor({id:'gisroad_1_0',type:'route',name:'GIS road',points:[[-40,1,0],[40,1,0]],smooth:false,road:{enabled:true,width:3.5}},100);
+const merged={...doc,gis,actors:[...doc.actors,road]},norm=normalizeWorldLayout(merged,cfg);
+assert.ok(norm);
+assert.deepEqual(norm.gis,gis);
+assert.deepEqual(norm.actors.slice(0,doc.actors.length),doc.actors);
+assert.equal(JSON.stringify(doc),original);
+const saved=serializeWorldLayout(merged,cfg),restored=normalizeWorldLayout(saved,cfg);
+assert.deepEqual(restored.gis,gis);
+assert.equal(restored.actors.at(-1).road.enabled,true);
+assert.throws(()=>serializeWorldLayout(merged,{arena:200}));
+const areas=generateAreas(restored,100,routeSamples);
+assert.equal(areas.length,1);
+assert.equal(areas[0].style.type,'building');
+assert.ok(areas[0].vertices.every(p=>p[1]===1));
+assert.equal(areas[0].size,100);
+assert.equal(generateAreas(doc,100,routeSamples).length,0);
+console.log('GIS actual world round-trip and area fixtures passed');

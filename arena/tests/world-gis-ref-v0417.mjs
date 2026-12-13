@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {defaultWorldLayout,normalizeWorldLayout,serializeWorldLayout,capturedLayout,routeSamples} from '../world-config.mjs';
+import {terrainTriangles} from '../world-gis.mjs';
+import {normalizeDataset,chunkPlan} from '../world-gis-dataset.mjs';
+import {normalizeAreaConfig,generateAreas} from '../area-lots.mjs';
+import {cleanDependencies} from '../asset-dependencies.mjs';
+const cfg={arena:1000},doc=defaultWorldLayout(cfg);doc.actors[0].position=[123,4,-321];doc.actors[0].scale=[2,3,4];doc.actors[0].name='Custom actor';doc.floorEnabled=false;doc.areaConfig=normalizeAreaConfig({seed:17,mode:'custom',overrides:{lot_gis1_L_0:{type:'rock',metallic:0}}});
+const original=JSON.stringify(doc),prior=normalizeWorldLayout(doc,cfg),ref={version:1,source:'github',hash:'a'.repeat(64),size:1000},merged={...doc,gisRef:ref},saved=serializeWorldLayout(merged,cfg),restored=normalizeWorldLayout(saved,cfg);
+assert.deepEqual(restored.gisRef,ref);assert.deepEqual(restored.actors,prior.actors);assert.deepEqual(restored.definitions,prior.definitions);assert.deepEqual(restored.areaConfig,prior.areaConfig);assert.equal(restored.floorEnabled,false);assert.equal(JSON.stringify(doc),original);assert.ok(saved.length<24000);assert.deepEqual(capturedLayout({layout:saved}).gisRef,ref);assert.throws(()=>serializeWorldLayout(merged,{arena:500}));assert.equal(normalizeWorldLayout({...merged,gisRef:{...ref,hash:'invalid'}},cfg),null);
+assert.equal(cleanDependencies({rules:{worldLayout:saved}},()=>false).value.rules.worldLayout,saved);
+const old={version:1,lat:-7.98,lon:112.63,size:1000,n:17,base:0,heights:Array(289).fill(0),buildings:[]};assert.deepEqual(normalizeWorldLayout(serializeWorldLayout({...doc,gis:old},cfg),cfg).gis,old);assert.equal(normalizeWorldLayout({...merged,gis:old},cfg),null);
+const grid={...old,n:65,heights:Array(4225).fill(10),buildings:[{id:'gis1',points:[[-4,-4],[4,-4],[4,4],[-4,4]]}]},data=normalizeDataset({schema:'roundbox.gis/2',gis:grid,roads:[{id:'gisroad_1_0',name:'Test',points:[[-500,1,30],[500,1,30]],road:{width:4}}]}),chunks=chunkPlan(data);
+assert.equal(chunks.length,16);assert.equal(chunks.flatMap(c=>c.roads).length,4);assert.equal(chunks.flatMap(c=>c.buildings).length,1);assert.equal(terrainTriangles(data.gis).length,8192);assert.ok(terrainTriangles(data.gis,0,0,16,4).length<terrainTriangles(data.gis,0,0,16,1).length);
+const area=generateAreas({actors:[],gis:grid,areaConfig:doc.areaConfig},1000,routeSamples);assert.equal(area[0].style.type,'rock');assert.equal(area[0].style.metallic,0);
+console.log('GIS reference round-trip and legacy preservation fixtures passed');

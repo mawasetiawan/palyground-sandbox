@@ -64,43 +64,66 @@ export function convertOSM(elements,g){
 }
 export function mercator(lat,lon,z){const n=256*2**z,s=Math.sin(clamp(lat,-85,85)*rad);return [(lon+180)/360*n,(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n]}
 export function unmercator(x,y,z){const n=256*2**z;return [Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/rad,x/n*360-180]}
-// Public instances are best-effort. One sequential attempt per provider.
-export const OVERPASS_ENDPOINTS=[
- 'https://overpass-api.de/api/interpreter',
- 'https://overpass.private.coffee/api/interpreter'
-];
+// Public services for read-only GIS: at most one sequential attempt per provider.
+export const OVERPASS_ENDPOINTS=['https://overpass.private.coffee/api/interpreter','https://maps.vk.com/osm/tools/overpass/api/interpreter'];
+export const ASIA_OVERPASS='https://ovp.dresel.systems/api-as/interpreter';
+export function osmProviders(lat,lon){return lat>=-11&&lat<=6&&lon>=95&&lon<=141?[ASIA_OVERPASS,OVERPASS_ENDPOINTS[0]]:OVERPASS_ENDPOINTS.slice()}
 function abortError(){const e=Error('Capture cancelled');e.name='AbortError';return e}
-export async function fetchOSMWays(query,{signal,onProgress=()=>{},request=globalThis.fetch,timeoutMs=27000}={}){
+function coordinate(lat,lon){if(lat==null||lon==null||lat===''||lon==='')throw Error('Missing OSM node coordinates');const a=Number(lat),b=Number(lon);if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>90||Math.abs(b)>180)throw Error('Invalid OSM node coordinates');return {lat:a,lon:b}}
+export function decodeOSM(text,{parseXML=s=>new DOMParser().parseFromString(s,'application/xml'),maxElements=5000}={}){
+ if(typeof text!=='string'||text.length>32*1024*1024)throw Error('OSM response exceeds 32 MiB');
+ const raw=text.replace(/^\uFEFF/,'').trim();let elements,stamp;
+ if(raw.startsWith('{')){
+  let doc;try{doc=JSON.parse(raw)}catch{throw Error('Malformed OSM JSON')}
+  if(doc?.remark||doc?.error)throw Error('OSM server error: '+String(doc.remark||doc.error).slice(0,180));
+  if(!Array.isArray(doc?.elements))throw Error('Invalid OSM JSON envelope');
+  stamp=doc.osm3s?.timestamp_osm_base;elements=doc.elements;
+ }else if(raw.startsWith('<')){
+  if(/<!DOCTYPE|<!ENTITY/i.test(raw))throw Error('Unsupported XML document type');
+  const doc=parseXML(raw),root=doc.documentElement;
+  if(!root||doc.querySelector('parsererror')||root.localName!=='osm')throw Error('Server returned non-OSM XML/HTML');
+  const err=root.querySelector('remark,error');if(err)throw Error('OSM server error: '+String(err.textContent||'incomplete response').trim().slice(0,180));
+  stamp=root.querySelector('meta')?.getAttribute('osm_base')||root.querySelector('bounds')?.getAttribute('minlat');
+  elements=[];
+  for(const node of root.children){if(node.localName==='node'){elements.push({type:'node',id:node.getAttribute('id'),lat:node.getAttribute('lat'),lon:node.getAttribute('lon')})}
+   else if(node.localName==='way'){const tags=Object.fromEntries([...node.children].filter(c=>c.localName==='tag').map(c=>[c.getAttribute('k'),c.getAttribute('v')])),nds=[...node.children].filter(c=>c.localName==='nd');elements.push({type:'way',id:node.getAttribute('id'),tags,nodes:nds.map(n=>n.getAttribute('ref')),geometry:nds.every(n=>n.hasAttribute('lat')&&n.hasAttribute('lon'))?nds.map(n=>coordinate(n.getAttribute('lat'),n.getAttribute('lon'))):undefined})}}
+ }else throw Error('Server returned non-OSM content');
+ const nodes=new Map();for(const n of elements)if(n?.type==='node')nodes.set(String(n.id),coordinate(n.lat,n.lon));
+ const ways=[],ids=new Set();
+ for(const w of elements){if(w?.type!=='way'||!w.tags||!(w.tags.highway||w.tags.building))continue;
+  if(!/^\d+$/.test(String(w.id))||ids.has(String(w.id)))throw Error('Invalid or duplicate OSM way ID');ids.add(String(w.id));
+  const points=Array.isArray(w.geometry)?w.geometry.map(p=>coordinate(p?.lat,p?.lon)):Array.isArray(w.nodes)?w.nodes.map(id=>{const p=nodes.get(String(id));if(!p)throw Error('Incomplete OSM way: missing node '+id);return p}):[];
+  if(points.length<2)throw Error('Incomplete OSM way geometry');
+  ways.push({type:'way',id:Number(w.id),tags:w.tags,geometry:points});
+  if(ways.length>maxElements){const e=Error('Capture too dense. Reduce arena size.');e.permanent=true;throw e}
+ }
+ if(!ways.length&&!stamp)throw Error('Unverified empty OSM response');
+ return {elements:ways}
+}
+export async function fetchOSMWays(query,{signal,onProgress=()=>{},request=globalThis.fetch,timeoutMs=27000,maxElements=5000,providers=OVERPASS_ENDPOINTS,parseXML}={}){
  const failures=[];
- for(let i=0;i<OVERPASS_ENDPOINTS.length;i++){
+ for(let i=0;i<providers.length;i++){
   if(signal?.aborted)throw abortError();
-  const endpoint=OVERPASS_ENDPOINTS[i],host=new URL(endpoint).hostname,ac=new AbortController();
-  const cancel=()=>ac.abort();signal?.addEventListener('abort',cancel,{once:true});
-  const timer=setTimeout(cancel,timeoutMs);
+  const endpoint=providers[i],host=new URL(endpoint).hostname,ac=new AbortController();
+  const cancel=()=>ac.abort();signal?.addEventListener('abort',cancel,{once:true});const timer=setTimeout(cancel,timeoutMs);
   try{
-   onProgress('OSM server '+(i+1)+'/'+OVERPASS_ENDPOINTS.length+': '+host+(i?' (fallback)':''));
-   const response=await request(endpoint+'?data='+encodeURIComponent(query),{signal:ac.signal});
+   onProgress('OSM server '+(i+1)+'/'+providers.length+': '+host+(i?' (fallback)':''));
+   const response=await request(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(query),signal:ac.signal});
    if(signal?.aborted)throw abortError();
-   if(!response.ok){
-    const e=Error('HTTP '+response.status);e.permanent=[400,413,414].includes(response.status);throw e
-   }
-   const osm=await response.json();
-   if(signal?.aborted)throw abortError();
-   if(ac.signal.aborted)throw Error('Request timed out');
-   if(osm?.remark||!Array.isArray(osm?.elements))throw Error(osm?.remark?'Server returned incomplete data':'Invalid OSM response');
-   if(osm.elements.length>5000){const e=Error('Capture too dense. Reduce arena size.');e.permanent=true;throw e}
+   if(!response.ok){const e=Error('HTTP '+response.status);e.permanent=[413,414].includes(response.status);throw e}
+   const osm=decodeOSM(await response.text(),{maxElements,parseXML});
+   if(signal?.aborted)throw abortError();if(ac.signal.aborted)throw Error('Request timed out');
    return osm
   }catch(e){
-   if(signal?.aborted)throw abortError();
-   if(e.permanent)throw Error(host+': '+e.message);
-   failures.push(host+': '+(ac.signal.aborted?'timeout':String(e.message||e).slice(0,180)));
+   if(signal?.aborted)throw abortError();if(e.permanent)throw Error(host+': '+e.message);
+   failures.push(host+': '+(ac.signal.aborted?'timeout':String(e.message||e).slice(0,220)));
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel)}
  }
- throw Error('All OSM servers unavailable ('+failures.join('; ')+'). Try Capture again later; for dense areas use a smaller arena. No world data was changed.')
+ throw Error('All OSM servers unavailable ('+failures.join('; ')+'). Use Import OSM file or retry later. No world data was changed.')
 }
-export async function captureGIS(lat,lon,size,signal,onProgress=()=>{}){
+export async function captureGIS(lat,lon,size,signal,onProgress=()=>{},{osmText}={}){
  const b=bounds(lat,lon,size),query='[out:json][timeout:20];(way["highway"]('+b.join(',')+');way["building"]('+b.join(',')+'););out geom;';
- const osm=await fetchOSMWays(query,{signal,onProgress});
+ const maxElements=5000;const osm=osmText!==undefined?decodeOSM(osmText,{maxElements}):await fetchOSMWays(query,{signal,onProgress,maxElements,providers:osmProviders(lat,lon)});
  onProgress('OSM data received. Loading elevation tiles…');
  const n=GIS_GRID,zoom=13,tiles=new Map();
  async function tile(tx,ty){const key=tx+'/'+ty;if(!tiles.has(key))tiles.set(key,(async()=>{const r=await fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+zoom+'/'+key+'.png',{signal});if(!r.ok)throw Error('DEM HTTP '+r.status);const bitmap=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none'});try{const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0);return ctx.getImageData(0,0,256,256).data}finally{bitmap.close()}})());return tiles.get(key)}

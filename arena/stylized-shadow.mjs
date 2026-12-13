@@ -98,7 +98,7 @@ export function createWorldShadows(renderer,sun){
   });
  }
  let savedExtent=24,offset=[0,40,0],lastFocus='';
- function focus(point,distance=0){const extent=point?focusExtent(savedExtent,distance):savedExtent,step=2*extent/Math.max(1,sun.shadow.mapSize.x),center=point?[point.x,point.y,point.z].map(v=>Math.round(v/step)*step):[0,0,0],key=[extent,...center,...offset].join('|');if(key===lastFocus)return;lastFocus=key;sun.target.position.set(...center);sun.target.updateMatrixWorld(true);sun.position.set(...center.map((v,i)=>v+offset[i]));sun.position.z+=0;const cam=sun.shadow.camera;Object.assign(cam,{left:-extent,right:extent,top:extent,bottom:-extent,near:.5,far:100});cam.updateProjectionMatrix();sun.shadow.needsUpdate=true}
+ function focus(point,distance=0){const extent=point?focusExtent(savedExtent,distance):savedExtent,step=2*extent/Math.max(1,sun.shadow.mapSize.x),center=point?[point.x,point.y,point.z].map(v=>Math.round(v/step)*step):[0,0,0],key=[extent,...center,...offset].join('|');if(key===lastFocus)return;lastFocus=key;sun.target.position.set(...center);sun.target.updateMatrixWorld(true);sun.position.set(...center.map((v,i)=>v+offset[i]));const cam=sun.shadow.camera;Object.assign(cam,{left:-extent,right:extent,top:extent,bottom:-extent,near:.5,far:100});cam.updateProjectionMatrix();sun.shadow.needsUpdate=true}
  function update(c){
   uniform.value=c.shadowStrength;hard.value=c.shadowHard;threshold.value=c.shadowThreshold;dots.density.value=c.shadowDotDensity??12;dots.size.value=c.shadowDotSize??.4;dots.angle.value=(c.shadowDotAngle??45)*Math.PI/180;dots.pixelRatio.value=renderer.getPixelRatio?.()||1;updateShadowAdvanced(advanced,c);
   const enabled=c.shadowStrength>0;renderer.shadowMap.enabled=enabled;sun.castShadow=enabled;

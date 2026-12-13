@@ -36,25 +36,25 @@ export function createMeshCollider(raw){
 }
 function contacts(collider,p,r,h,previous){
  const a=[p.x,p.y+r,p.z],b=[p.x,p.y+Math.max(r,h-r),p.z],box={min:[p.x-r,p.y,p.z-r],max:[p.x+r,p.y+Math.max(2*r,h),p.z+r]},out=[];
- for(const t of collider.query(box)){const pair=closestSegmentTriangle(a,b,t),delta=sub(...pair),d=Math.sqrt(len2(delta));if(d>=r-SKIN)continue;let n;if(d>EPS)n=mul(delta,1/d);else{const mid=[previous.x,previous.y+h/2,previous.z];n=dot(t.normal,sub(mid,t.v[0]))>=0?t.normal:mul(t.normal,-1)}out.push({normal:n,depth:r-d})}
+ for(const t of collider.query(box)){const pair=closestSegmentTriangle(a,b,t),delta=sub(...pair),d=Math.sqrt(len2(delta));if(d>=r-SKIN)continue;let n;if(d>EPS)n=mul(delta,1/d);else{const mid=[previous.x,previous.y+h/2,previous.z];n=dot(t.normal,sub(mid,t.v[0]))>=0?t.normal:mul(t.normal,-1)}out.push({normal:n,depth:r-d,point:pair[1]})}
  return out.sort((a,b)=>b.depth-a.depth)
 }
 export function capsuleOverlap(collider,p,r,h){r=Math.min(r,h/2);return contacts(collider,p,r,h,p).some(c=>c.depth>.003)}
 // Substep by a fraction of capsule radius, resolving exact triangle contacts. Ground probe handles resting contact.
 export function moveMeshCapsule(collider,start,delta,r,h,floorEnabled=true){
- r=Math.min(r,h/2);const p={...start},n=Math.max(1,Math.ceil(Math.hypot(delta.x,delta.y,delta.z)/Math.max(.015,r*.35)));let floor=false,ceiling=false,wall=false;
+ r=Math.min(r,h/2);const p={...start},n=Math.max(1,Math.ceil(Math.hypot(delta.x,delta.y,delta.z)/Math.max(.015,r*.35)));let floor=false,ceiling=false,wall=false,trace=null;
  for(let i=0;i<n;i++){const prev={...p};p.x+=delta.x/n;p.y+=delta.y/n;p.z+=delta.z/n;if(floorEnabled&&p.y<0){p.y=0;floor=true}
-  for(let j=0;j<8;j++){const c=contacts(collider,p,r,h,prev)[0];if(!c)break;const [x,y,z]=c.normal,k=c.depth+SKIN;p.x+=x*k;p.y+=y*k;p.z+=z*k;if(y>.55)floor=true;else if(y<-.55)ceiling=true;else wall=true;if(floorEnabled&&p.y<0)p.y=0}
+  for(let j=0;j<8;j++){const c=contacts(collider,p,r,h,prev)[0];if(!c)break;const [x,y,z]=c.normal,k=c.depth+SKIN;p.x+=x*k;p.y+=y*k;p.z+=z*k;if(y>.55)floor=true;else if(y<-.55)ceiling=true;else {wall=true;trace??={point:c.point,normal:c.normal}}if(floorEnabled&&p.y<0)p.y=0}
  }
  // Only final support counts as grounded, including walking off a platform.
  const probe={...p,y:p.y-.008};floor=delta.y<=0&&((floorEnabled&&p.y<=.001)||contacts(collider,probe,r,h,p).some(c=>c.normal[1]>.55));
- return {x:p.x,y:floorEnabled?Math.max(0,p.y):p.y,z:p.z,grounded:floor,ceiling,wall}
+ return {x:p.x,y:floorEnabled?Math.max(0,p.y):p.y,z:p.z,grounded:floor,ceiling,wall,...(trace?{trace}:{})}
 }
 // Sweep a spherical projectile against the same mesh (projectile radius remains its gameplay setting).
 export function sweepMeshSphere(collider,start,end,r){
  const d=sub(end,start),steps=Math.max(1,Math.ceil(Math.sqrt(len2(d))/Math.max(.01,r*.3)));
- const hit=t=>{const v=add(start,mul(d,t)),p={x:v[0],y:v[1]-r,z:v[2]};return contacts(collider,p,r,r*2,p).length>0};
- if(hit(0))return {point:start,t:0};for(let i=1;i<=steps;i++){const f=i/steps;if(!hit(f))continue;let lo=(i-1)/steps,hi=f;for(let k=0;k<9;k++){const mid=(lo+hi)/2;if(hit(mid))hi=mid;else lo=mid}return {point:add(start,mul(d,lo)),t:lo}}return null
+ const hit=t=>{const v=add(start,mul(d,t)),p={x:v[0],y:v[1]-r,z:v[2]};return contacts(collider,p,r,r*2,p)[0]||null};
+ const initial=hit(0);if(initial)return {point:start,t:0,trace:{point:initial.point,normal:initial.normal}};for(let i=1;i<=steps;i++){const f=i/steps;if(!hit(f))continue;let lo=(i-1)/steps,hi=f;for(let k=0;k<9;k++){const mid=(lo+hi)/2;if(hit(mid))hi=mid;else lo=mid}const c=hit(hi);return {point:add(start,mul(d,lo)),t:lo,...(c?{trace:{point:c.point,normal:c.normal}}:{})}}return null
 }
 // Find a supporting triangle under a dropped item's origin; vertical walls are not floors.
 export function groundHeightBelow(collider,x,z,from){

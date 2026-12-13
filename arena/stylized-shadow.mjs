@@ -1,5 +1,6 @@
 // Single directional multiply shadow: smooth, flat or procedural comic halftone.
 import * as THREE from 'three';
+import {focusExtent} from './vehicle-feedback-policy.mjs?v=0.4.03';
 export function lightPosition(azimuth,elevation,radius=40){const a=azimuth*Math.PI/180,e=elevation*Math.PI/180;return [Math.sin(a)*Math.cos(e)*radius,Math.sin(e)*radius,Math.cos(a)*Math.cos(e)*radius]}
 export function shadowMask(value,hard,threshold){return hard===1||hard===true?(value>=threshold?1:0):value}
 
@@ -96,16 +97,17 @@ export function createWorldShadows(renderer,sun){
    if(receive){const next=list.map(material);o.material=Array.isArray(o.material)?next:next[0]}
   });
  }
+ let savedExtent=24,offset=[0,40,0],lastFocus='';
+ function focus(point,distance=0){const extent=point?focusExtent(savedExtent,distance):savedExtent,step=2*extent/Math.max(1,sun.shadow.mapSize.x),center=point?[point.x,point.y,point.z].map(v=>Math.round(v/step)*step):[0,0,0],key=[extent,...center,...offset].join('|');if(key===lastFocus)return;lastFocus=key;sun.target.position.set(...center);sun.target.updateMatrixWorld(true);sun.position.set(...center.map((v,i)=>v+offset[i]));sun.position.z+=0;const cam=sun.shadow.camera;Object.assign(cam,{left:-extent,right:extent,top:extent,bottom:-extent,near:.5,far:100});cam.updateProjectionMatrix();sun.shadow.needsUpdate=true}
  function update(c){
   uniform.value=c.shadowStrength;hard.value=c.shadowHard;threshold.value=c.shadowThreshold;dots.density.value=c.shadowDotDensity??12;dots.size.value=c.shadowDotSize??.4;dots.angle.value=(c.shadowDotAngle??45)*Math.PI/180;dots.pixelRatio.value=renderer.getPixelRatio?.()||1;updateShadowAdvanced(advanced,c);
   const enabled=c.shadowStrength>0;renderer.shadowMap.enabled=enabled;sun.castShadow=enabled;
-  sun.position.set(...lightPosition(c.lightAzimuth,c.lightElevation));sun.intensity=c.lightIntensity;
-  const extent=c.shadowExtent,cam=sun.shadow.camera;Object.assign(cam,{left:-extent,right:extent,top:extent,bottom:-extent,near:.5,far:100});cam.updateProjectionMatrix();
+  offset=lightPosition(c.lightAzimuth,c.lightElevation);sun.intensity=c.lightIntensity;savedExtent=c.shadowExtent;lastFocus='';
   // WebGL r180 does not reallocate an existing shadow target just from mapSize changes.
   const max=renderer.capabilities.maxTextureSize,size=Math.min(max,[1024,2048,4096][c.shadowResolution]||2048);
   if(sun.shadow.mapSize.x!==size||sun.shadow.mapSize.y!==size){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(size,size)}
-  sun.shadow.bias=c.shadowBias;sun.shadow.normalBias=c.shadowNormalBias;sun.shadow.needsUpdate=true;
+  sun.shadow.bias=c.shadowBias;sun.shadow.normalBias=c.shadowNormalBias;focus(null);sun.shadow.needsUpdate=true;
  }
  function dispose(){for(const [source,fn] of listeners)source.removeEventListener('dispose',fn);listeners.clear();for(const m of wrapped)m.dispose();wrapped.clear();sun.shadow.dispose()}
- return {prepare,update,dispose};
+ return {prepare,update,focus,dispose};
 }

@@ -6,3 +6,6 @@ Before editing fetch live main + tree, compare touched paths, preserve all unrel
 
 ## Mandatory user settings preservation (after v0.3.92a)
 Read USER_SETTINGS_PRESERVATION.ctx before EVERY change, including UI-only work. User reports updates reset custom item/settings. Defaults only for new/missing fields; preserve all existing valid values, per-instance overrides, IDs, possession points/wheels, animation settings and unrelated data. Review latest commits and available actual change logs/revisions; Git is not a complete Firebase/localStorage history. Backup and compare raw data where accessible; test non-default load/save/reload. Invalid existing data must never silently fall back to defaults. No reset/migration without explicit approval. Record changed setting paths, test results and limits in every checkpoint.
+
+## User communication rule (0.4.03)
+Jawab singkat, review singkat, tidak usah menjelaskan teknis kecuali pengguna meminta. Tetap ungkap blocker, hasil pengujian, keputusan dan keterbatasan secara ringkas.

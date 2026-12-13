@@ -20,8 +20,8 @@ export async function publishGIS(dataset,token){
  try{await writeCache(hash,text)}catch{}remember(hash,d);return ref
 }
 export async function loadGIS(raw,{retry=false}={}){
- const ref=normalizeGISRef(raw);if(!retry&&memory.has(ref.hash))return memory.get(ref.hash);
- if(inflight.has(ref.hash))return inflight.get(ref.hash);
+ const ref=normalizeGISRef(raw);if(!retry&&memory.has(ref.hash)){const d=memory.get(ref.hash);if(d.gis.size!==ref.size)throw Error('GIS dataset size mismatch');return d}
+ if(inflight.has(ref.hash)){const d=await inflight.get(ref.hash);if(d.gis.size!==ref.size)throw Error('GIS dataset size mismatch');return d}
  const task=(async()=>{let text;try{text=await readCache(ref.hash)}catch{}if(typeof text==='string')try{return await verify(text,ref)}catch{}
  if(ref.source==='local')throw Error('Local GIS dataset missing or damaged. Import the original capture on this device.');
  const r=await fetch(ROOT+ref.hash+'.json',{cache:'no-store'});if(!r.ok)throw Error('GIS dataset HTTP '+r.status);text=await r.text();const d=await verify(text,ref);try{await writeCache(ref.hash,text)}catch{}return d})();

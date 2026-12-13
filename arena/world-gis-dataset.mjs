@@ -16,7 +16,7 @@ export function normalizeDataset(raw){
  const ids=new Set(),h=g.size/2,valid=(v)=>Number.isFinite(v)&&Math.abs(v)<=h+.011;
  const buildings=g.buildings.map(b=>{if(!/^gis\d+$/.test(b.id)||ids.has(b.id)||!Array.isArray(b.points)||b.points.length<3||b.points.length>128||b.points.some(p=>!Array.isArray(p)||p.length!==2||!p.every(valid))||!polygonTriangles(b.points).length)throw Error('Invalid GIS footprint.');ids.add(b.id);return {id:b.id,points:b.points.map(p=>p.slice())}});
  const rows=roads.map(r=>{if(!/^gisroad_\d+_\d+$/.test(r.id)||ids.has(r.id)||!Array.isArray(r.points)||r.points.length<2||r.points.length>32||r.points.some(p=>!Array.isArray(p)||p.length!==3||!valid(p[0])||!valid(p[2])||!Number.isFinite(p[1]))||!Number.isFinite(r.road?.width)||r.road.width<.5||r.road.width>15)throw Error('Invalid GIS road.');ids.add(r.id);return {id:r.id,type:'route',name:String(r.name||'GIS road').slice(0,64),position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],points:r.points.map(p=>[p[0],Math.round(heightAt(g,p[0],p[2])*100)/100,p[2]]),closed:false,smooth:false,road:{enabled:true,width:r.road.width,mark:r.road.mark==='none'?'none':'dashed'}}});
- return {schema:'roundbox.gis/2',gis:{version:1,lat:g.lat,lon:g.lon,size:g.size,n:g.n,base:g.base,heights:g.heights.slice(),buildings},roads:rows}
+ return {schema:'roundbox.gis/2',attribution:'© OpenStreetMap contributors (ODbL); Mapzen/AWS Terrain Tiles',license:'https://www.openstreetmap.org/copyright',gis:{version:1,lat:g.lat,lon:g.lon,size:g.size,n:g.n,base:g.base,heights:g.heights.slice(),buildings},roads:rows}
 }
 export function captureDataset(capture){return normalizeDataset({schema:'roundbox.gis/2',gis:capture.gis,roads:capture.roads})}
 export function chunkPlan(dataset){

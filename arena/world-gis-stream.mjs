@@ -5,7 +5,7 @@ import {terrainTriangles,heightAt} from './world-gis.mjs?v=0.4.17';
 import {createRoadVisuals} from './road-visuals.mjs?v=0.4.17';
 import {createAreaVisuals} from './area-visuals.mjs?v=0.3.66';
 // Immutable raw dataset is loaded once. Only visible, nearby chunks acquire meshes.
-export function createGISStream(parent,prepare,{onError=()=>{}}={}){
+export function createGISStream(parent,prepare,{onError=()=>{},editor=false}={}){
  const group=new THREE.Group();group.name='GIS streamed landscape';parent.add(group);
  const material=new THREE.MeshStandardMaterial({color:0x788b63,roughness:1});
  const frustum=new THREE.Frustum(),matrix=new THREE.Matrix4(),live=new Map();
@@ -22,8 +22,8 @@ export function createGISStream(parent,prepare,{onError=()=>{}}={}){
  if(enable===e.detail)return;
  if(!enable){e.roads?.dispose();e.areas?.dispose();e.roads=e.areas=null;e.detail=false;return}
  const cfg={actors:c.roads,gis:{...dataset.gis,buildings:c.buildings},areaConfig:layout.areaConfig,smartMaterials:layout.smartMaterials};
- e.roads=createRoadVisuals(e.root,prepare,{onError:fail});e.roads.sync(cfg);
- e.areas=createAreaVisuals(e.root,prepare,{onError:fail});e.areas.sync(cfg,dataset.gis.size);e.detail=true
+ e.roads=createRoadVisuals(e.root,prepare,{lazyGIS:true,onError:fail});e.roads.sync(cfg);
+ e.areas=createAreaVisuals(e.root,prepare,{editor,onError:fail});e.areas.sync(cfg,dataset.gis.size);e.detail=true
  }
  function updateCamera(camera,{editor=false}={}){
  if(!dataset||disposed)return;camera.updateMatrixWorld();frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -33,10 +33,13 @@ export function createGISStream(parent,prepare,{onError=()=>{}}={}){
  let builds=0,detailBuilds=0,changes=0;
  for(const {c,d} of visible){let e=live.get(c.id);const step=terrainStep(d,e?.step||1);if(!e){if(builds>=1)continue;e=build(c,step);builds++}e.lastSeen=now;e.root.visible=true;
  if(step!==e.step&&changes<2){const next=geometry(c,step);e.mesh.geometry.dispose();e.mesh.geometry=next;e.step=step;changes++}
- const show=d<(editor?450:160);if(!show&&e.detail)detail(c,e,false);else if(show&&!e.detail&&detailBuilds<1){detail(c,e,true);detailBuilds++}
+ const show=d<(editor?450:160);if(!show&&e.detail)detail(c,e,false);else if(show&&!e.detail&&detailBuilds<1){detail(c,e,true);detailBuilds++}e.roads?.updateCamera(camera);
  }
  if(visible.length&&visible.every(({c})=>live.has(c.id))&&visible.filter(({d})=>d<(editor?450:160)).every(({c})=>live.get(c.id)?.detail))firstReady=true
  }
  function status(){if(!layout?.gisRef)return {total:0,ready:0,errors:[]};return {total:1,ready:!loading&&!error&&firstReady?1:0,errors:error?[error]:[]}}
- return {group,sync,updateCamera,status,get data(){return dataset},height(x,z){return dataset?heightAt(dataset.gis,x,z):null},dispose(){disposed=true;clear();material.dispose();group.removeFromParent()}}
+ function rows(){return new Map([...live.values()].flatMap(e=>e.areas?[...e.areas.rows]:[]))}
+ function select(ids){for(const e of live.values())e.areas?.select(ids)}
+ function setVisibility({floor=true,road=true,area=true,hiddenIds=new Set()}={}){for(const e of live.values()){e.mesh.visible=floor;if(e.roads)e.roads.group.visible=road;if(e.areas){e.areas.group.visible=area;for(const [id,row] of e.areas.rows)row.root.visible=!hiddenIds.has(id)}}}
+ return {group,sync,updateCamera,status,select,setVisibility,get areaRows(){return rows()},get data(){return dataset},height(x,z){return dataset?heightAt(dataset.gis,x,z):null},dispose(){disposed=true;clear();material.dispose();group.removeFromParent()}}
 }

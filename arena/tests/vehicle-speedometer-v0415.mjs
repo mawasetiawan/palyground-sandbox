@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {speedometerState,speedometerMarkup} from '../vehicle-speedometer.mjs';
+const v={maxSpeed:30,reverseSpeed:4},car={gear:2,gearAuto:false,driveSpeed:85/3.6};
+assert.deepEqual(speedometerState(car,v,85/3.6),{speed:'85',gear:'2',reverse:false,mode:'MANUAL',fill:'78.70 100'});
+assert.deepEqual(speedometerState({...car,gearAuto:true,driveSpeed:-2},v,2),{speed:'7',gear:'2',reverse:true,mode:'AUTO',fill:'50.00 100'});
+assert.equal(speedometerState(car,v,NaN).fill,'0.00 100');
+assert.equal(speedometerState(car,v,100).fill,'100.00 100');
+assert.match(speedometerMarkup(),/A 82 82 0 0 1 192 96/);
+assert.equal((speedometerMarkup().match(/<line /g)||[]).length,7);
+console.log('Vehicle speedometer presentation passed');

@@ -919,11 +919,24 @@ body.rb3-active>.rb3-fullscreen-toggle{display:block!important;bottom:max(12px,e
 #rb3-panel[data-type=dev] :is(.rb3-world-inspector,.rb3-dev-section,.rb3-editor-local-popup) label.rb3-dev-field.rb3-field-inline>span:first-child+:is(select,input:not([type=checkbox]),.rb3-context-asset){width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin:0;justify-self:stretch}
 
 /* 0.4.08 fixed bottom-center vehicle HUD; reserve default chat footprint independently of chat drag/layout. */
-.rb3-vehicle-speed{position:absolute;z-index:4;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 64px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:0;width:clamp(104px,18vw,158px);pointer-events:none;white-space:nowrap;color:#fff;font-weight:750;text-shadow:0 2px 4px #000b;filter:drop-shadow(0 2px 3px #0006)}
-.rb3-vehicle-speed[hidden]{display:none}.rb3-speed-arc{display:block;width:100%;height:auto;overflow:visible}.rb3-speed-arc path{fill:none;stroke-linecap:round;stroke-linejoin:round}.rb3-speed-outline{stroke:#f0f2f2;stroke-width:19}.rb3-speed-track{stroke:#333844;stroke-width:14}.rb3-speed-fill{stroke:url(#rb3-speed-gradient);stroke-width:10}.rb3-speed-value{display:flex;align-items:baseline;justify-content:center;gap:6px;margin-top:-2px;line-height:1}.rb3-speed-value strong{font-size:clamp(22px,3.2vw,31px);font-variant-numeric:tabular-nums}.rb3-speed-value small{font-size:clamp(10px,1.3vw,13px);font-weight:650}
-@media(max-height:500px) and (orientation:landscape){.rb3-vehicle-speed{width:112px;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 58px)}.rb3-speed-value strong{font-size:23px}}
+.rb3-vehicle-speed{position:absolute;z-index:4;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 64px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:0;width:clamp(148px,22vw,208px);pointer-events:none;white-space:nowrap;color:#fff;font-weight:750;filter:drop-shadow(0 2px 3px #0006)}
+.rb3-vehicle-speed[hidden]{display:none}
+.rb3-speed-arc{display:block;width:100%;height:auto;overflow:visible;font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.rb3-speed-arc path{fill:none;stroke-linecap:butt;stroke-linejoin:round}
+.rb3-speed-outline{stroke:#e5e7e8;stroke-width:24}
+.rb3-speed-track{stroke:#30343e;stroke-width:19}
+.rb3-speed-fill{stroke-width:17}
+.rb3-speed-dividers{stroke:#30343e;stroke-width:1.15}
+.rb3-speed-slot{fill:#292e38;stroke:#b8bec5;stroke-width:3.5}
+.rb3-speed-reverse text,.rb3-speed-transmission text{font-size:19px;font-weight:800;text-anchor:middle;dominant-baseline:central;fill:#f8f9fa}
+.rb3-speed-reverse text{fill:#8f959e}
+.rb3-speed-reverse.is-active .rb3-speed-slot{fill:#ffbd37;stroke:#ffe18a}
+.rb3-speed-reverse.is-active text{fill:#292e38}
+.rb3-speed-value{text-anchor:middle;fill:#fff;font-weight:800;paint-order:stroke fill;stroke:#20242c;stroke-width:1.3;stroke-linejoin:round}
+.rb3-speed-number{font-size:34px;letter-spacing:-1px}
+.rb3-speed-unit{font-size:13px;font-weight:700;letter-spacing:0}
+.rb3-speed-mode{font-size:9px;font-weight:750;letter-spacing:1px;text-anchor:middle;fill:#ffdc55;paint-order:stroke fill;stroke:#20242c;stroke-width:1.4}
+@media(max-height:500px) and (orientation:landscape){.rb3-vehicle-speed{width:146px;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 58px)}}
 /* PLAY must sit above all transformed carousel cards, with a separate pointer target. */
 #rb3 .rb3-map-rail{z-index:0;isolation:isolate}#rb3 .rb3-lobby-play{z-index:110;pointer-events:auto;touch-action:manipulation}#rb3 .rb3-lobby-play:disabled{cursor:wait;opacity:.7}
 
-/* 0.4.14 gear indicator, existing fixed speed HUD alignment unchanged. */
-.rb3-speed-gear{font:750 11px/1.3 system-ui;letter-spacing:.08em;color:#ffdc55;margin-top:3px;text-align:center}

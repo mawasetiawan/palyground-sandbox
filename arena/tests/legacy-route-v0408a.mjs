@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {defaultWorldLayout,normalizeWorldLayout,serializeWorldLayout,runtimeItemActors,worldItemInstances} from '../world-config.mjs';
+const c={arena:80,playerRadius:.38,playerHeight:1.65};
+const doc=defaultWorldLayout(c);
+doc.actors.push({id:'legacy_route',name:'Legacy road',type:'route',position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],points:[[0,0,0],[0,0,10]],smooth:false});
+const saved=serializeWorldLayout(doc,c),layout=normalizeWorldLayout(saved,c),before=JSON.stringify(layout);
+assert.equal(Object.hasOwn(layout.actors.find(a=>a.id==='legacy_route'),'traffic'),false);
+assert.equal(runtimeItemActors(layout,c).length,12);
+assert.equal(Object.keys(worldItemInstances(layout,c)).length,12);
+assert.equal(JSON.stringify(layout),before);
+assert.equal(serializeWorldLayout(layout,c),saved);
+console.log('Legacy route without Traffic loads without migration');

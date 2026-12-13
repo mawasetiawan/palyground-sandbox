@@ -1,0 +1,3 @@
+// Only locomotion on foot is eligible; possession transfer, mounted motion and impulses are excluded.
+export function footstepAllowed(p,now=0){return !!p&&p.hp>0&&p.grounded!==false&&!p.possession&&!p.prone&&!p.flying&&!(p.dashUntil>now)&&['move','charge'].includes(p.action)&&Math.hypot(p.inputX||0,p.inputZ||0)>.05}
+export function footstepStride(previous,p,now=0,heavy=false){const allowed=footstepAllowed(p,now);if(!allowed||!previous?.stepAllowed||previous.teleportSeq!==(p.teleportSeq||0))return {allowed,stride:0,emit:false};const d=Math.hypot(p.x-previous.x,p.z-previous.z);if(!Number.isFinite(d)||d>=2.5)return {allowed,stride:0,emit:false};const stride=(previous.stride||0)+(d>.008?d:0),emit=stride>=(heavy?.95:.78);return {allowed,stride:emit?0:stride,emit}}

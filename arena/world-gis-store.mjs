@@ -1,0 +1,29 @@
+import {normalizeDataset,normalizeGISRef,GIS_MAX_BYTES} from './world-gis-dataset.mjs?v=0.4.17';
+const memory=new Map(),inflight=new Map(),DB='roundbox.gis.cache.v1',STORE='datasets',REPO='mawasetiawan/roundbox-office-party',ROOT='https://raw.githubusercontent.com/'+REPO+'/main/gis-data/';
+const encoder=new TextEncoder();
+export async function datasetHash(text){const bytes=encoder.encode(text);if(bytes.length>GIS_MAX_BYTES)throw Error('GIS dataset exceeds 4 MiB. Reduce arena size.');const hash=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')}
+function remember(hash,d){memory.delete(hash);memory.set(hash,d);while(memory.size>4)memory.delete(memory.keys().next().value);return d}
+export const cachedGIS=ref=>ref?memory.get(ref.hash)||null:null;
+function database(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error('GIS cache unavailable'));r.onblocked=()=>reject(Error('GIS cache blocked'))})}
+async function cacheOp(mode,fn){const db=await database();try{return await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,mode),r=fn(tx.objectStore(STORE));tx.oncomplete=()=>resolve(r.result);tx.onerror=()=>reject(tx.error||Error('GIS cache operation failed'));tx.onabort=()=>reject(tx.error||Error('GIS cache aborted'))})}finally{db.close()}}
+const readCache=hash=>cacheOp('readonly',s=>s.get(hash)),writeCache=(hash,text)=>cacheOp('readwrite',s=>s.put(text,hash));
+async function verify(text,ref){if(typeof text!=='string'||await datasetHash(text)!==ref.hash)throw Error('GIS dataset hash mismatch');const d=normalizeDataset(JSON.parse(text));if(d.gis.size!==ref.size)throw Error('GIS dataset size mismatch');return remember(ref.hash,d)}
+export async function storeLocalGIS(dataset){const d=normalizeDataset(dataset),text=JSON.stringify(d),hash=await datasetHash(text),ref={version:1,source:'local',hash,size:d.gis.size};await writeCache(hash,text);remember(hash,d);return ref}
+export async function publishGIS(dataset,token){
+ if(!token)throw Error('Connect GitHub upload token first.');const d=normalizeDataset(dataset),text=JSON.stringify(d),hash=await datasetHash(text),ref={version:1,source:'github',hash,size:d.gis.size};
+ const bytes=encoder.encode(text);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ const url='https://api.github.com/repos/'+REPO+'/contents/gis-data/'+hash+'.json',headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'};
+ const existing=await fetch(url+'?ref=main',{headers,cache:'no-store'});
+ if(existing.ok){const raw=await fetch(ROOT+hash+'.json',{cache:'no-store'});if(!raw.ok)throw Error('Existing GIS file unavailable');await verify(await raw.text(),ref)}
+ else if(existing.status===404){const response=await fetch(url,{method:'PUT',headers,body:JSON.stringify({branch:'main',message:'Publish immutable GIS dataset '+hash.slice(0,12),content:btoa(binary)})});if(!response.ok){const raw=await fetch(ROOT+hash+'.json',{cache:'no-store'});if(!raw.ok)throw Error('GIS publish HTTP '+response.status);await verify(await raw.text(),ref)}}
+ else throw Error('GitHub GIS lookup HTTP '+existing.status);
+ try{await writeCache(hash,text)}catch{}remember(hash,d);return ref
+}
+export async function loadGIS(raw,{retry=false}={}){
+ const ref=normalizeGISRef(raw);if(!retry&&memory.has(ref.hash))return memory.get(ref.hash);
+ if(inflight.has(ref.hash))return inflight.get(ref.hash);
+ const task=(async()=>{let text;try{text=await readCache(ref.hash)}catch{}if(typeof text==='string')try{return await verify(text,ref)}catch{}
+ if(ref.source==='local')throw Error('Local GIS dataset missing or damaged. Import the original capture on this device.');
+ const r=await fetch(ROOT+ref.hash+'.json',{cache:'no-store'});if(!r.ok)throw Error('GIS dataset HTTP '+r.status);text=await r.text();const d=await verify(text,ref);try{await writeCache(ref.hash,text)}catch{}return d})();
+ inflight.set(ref.hash,task);try{return await task}finally{inflight.delete(ref.hash)}
+}

@@ -1,0 +1,39 @@
+import {bounds,clipPath,polygonTriangles,heightAt} from './world-gis.mjs?v=0.4.17';
+export const GIS_MAX_BYTES=4*1024*1024;
+export const GIS_MAX_ROADS=6000;
+export const GIS_MAX_BUILDINGS=12000;
+export function normalizeGISRef(ref){
+ if(!ref||ref.version!==1||!['local','github'].includes(ref.source)||!/^[a-f0-9]{64}$/.test(ref.hash)||!Number.isFinite(ref.size)||ref.size<12||ref.size>1000)throw Error('Invalid GIS dataset reference.');
+ return {version:1,source:ref.source,hash:ref.hash,size:ref.size}
+}
+export function normalizeDataset(raw){
+ if(raw?.schema!=='roundbox.gis/2')throw Error('Invalid GIS dataset schema');
+ const g=raw.gis,roads=raw.roads;
+ if(!g||g.version!==1||![17,33,65].includes(g.n)||!Number.isFinite(g.base))throw Error('Invalid GIS grid.');
+ bounds(g.lat,g.lon,g.size);
+ if(!Array.isArray(g.heights)||g.heights.length!==g.n*g.n||g.heights.some(v=>!Number.isInteger(v)||v<0||v>100000))throw Error('Invalid GIS heights.');
+ if(!Array.isArray(roads)||roads.length>GIS_MAX_ROADS||!Array.isArray(g.buildings)||g.buildings.length>GIS_MAX_BUILDINGS)throw Error('GIS dataset too dense; reduce arena size.');
+ const ids=new Set(),h=g.size/2,valid=(v)=>Number.isFinite(v)&&Math.abs(v)<=h+.011;
+ const buildings=g.buildings.map(b=>{if(!/^gis\d+$/.test(b.id)||ids.has(b.id)||!Array.isArray(b.points)||b.points.length<3||b.points.length>128||b.points.some(p=>!Array.isArray(p)||p.length!==2||!p.every(valid))||!polygonTriangles(b.points).length)throw Error('Invalid GIS footprint.');ids.add(b.id);return {id:b.id,points:b.points.map(p=>p.slice())}});
+ const rows=roads.map(r=>{if(!/^gisroad_\d+_\d+$/.test(r.id)||ids.has(r.id)||!Array.isArray(r.points)||r.points.length<2||r.points.length>32||r.points.some(p=>!Array.isArray(p)||p.length!==3||!valid(p[0])||!valid(p[2])||!Number.isFinite(p[1]))||!Number.isFinite(r.road?.width)||r.road.width<.5||r.road.width>15)throw Error('Invalid GIS road.');ids.add(r.id);return {id:r.id,type:'route',name:String(r.name||'GIS road').slice(0,64),position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],points:r.points.map(p=>[p[0],Math.round(heightAt(g,p[0],p[2])*100)/100,p[2]]),closed:false,smooth:false,road:{enabled:true,width:r.road.width,mark:r.road.mark==='none'?'none':'dashed'}}});
+ return {schema:'roundbox.gis/2',gis:{version:1,lat:g.lat,lon:g.lon,size:g.size,n:g.n,base:g.base,heights:g.heights.slice(),buildings},roads:rows}
+}
+export function captureDataset(capture){return normalizeDataset({schema:'roundbox.gis/2',gis:capture.gis,roads:capture.roads})}
+export function chunkPlan(dataset){
+ const g=dataset.gis,n=g.n-1,div=g.size>500?4:g.size>250?2:1,cells=n/div,size=g.size/div,h=g.size/2,out=[];
+ for(let z=0;z<div;z++)for(let x=0;x<div;x++)out.push({id:x+'_'+z,x:x*cells,z:z*cells,cells,minX:-h+x*size,minZ:-h+z*size,maxX:-h+(x+1)*size,maxZ:-h+(z+1)*size,roads:[],buildings:[]});
+ const coord=v=>Math.max(0,Math.min(div-1,Math.floor((v+h)/size)));
+ for(const r of dataset.roads){
+ const x0=coord(Math.min(...r.points.map(p=>p[0]))),x1=coord(Math.max(...r.points.map(p=>p[0]))),z0=coord(Math.min(...r.points.map(p=>p[2]))),z1=coord(Math.max(...r.points.map(p=>p[2])));
+ for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){const c=out[z*div+x],cx=(c.minX+c.maxX)/2,cz=(c.minZ+c.maxZ)/2;
+ const lines=clipPath(r.points.map(p=>[p[0]-cx,p[2]-cz]),size/2);let part=0;
+ for(const line of lines){const points=line.map(([a,b])=>{const X=a+cx,Z=b+cz;return [X,heightAt(g,X,Z),Z]});if(points.length<2)continue;
+ // A centerline exactly on an internal east/south edge belongs to the next chunk.
+ if(x<div-1&&points.every(p=>Math.abs(p[0]-c.maxX)<.011)||z<div-1&&points.every(p=>Math.abs(p[2]-c.maxZ)<.011))continue;
+ c.roads.push({...r,id:r.id+'_c'+c.id+'_'+part++,points})}
+ }}
+ for(const b of g.buildings){const x=b.points.reduce((s,p)=>s+p[0],0)/b.points.length,z=b.points.reduce((s,p)=>s+p[1],0)/b.points.length,c=out[coord(z)*div+coord(x)];c.buildings.push(b)}
+ for(const c of out){c.bounds=[c.minX,c.minZ,c.maxX,c.maxZ];for(const b of c.buildings)for(const [x,z] of b.points){c.bounds[0]=Math.min(c.bounds[0],x);c.bounds[1]=Math.min(c.bounds[1],z);c.bounds[2]=Math.max(c.bounds[2],x);c.bounds[3]=Math.max(c.bounds[3],z)}}
+ return out
+}
+export function terrainStep(distance,current=1){if(current===1)return distance>210?4:distance>95?2:1;if(current===2)return distance<75?1:distance>210?4:2;return distance<75?1:distance<175?2:4}

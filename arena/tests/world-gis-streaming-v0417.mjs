@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {normalizeDataset,normalizeGISRef,chunkPlan,terrainStep} from '../world-gis-dataset.mjs';
+const g={version:1,lat:-7.98,lon:112.63,size:1000,n:65,base:400,heights:Array(65*65).fill(10),buildings:[{id:'gis1',points:[[-4,-4],[4,-4],[4,4],[-4,4]]}]};
+const road={id:'gisroad_1_0',name:'Road',points:[[-500,1,30],[500,1,30]],road:{width:3.5}};
+const d=normalizeDataset({schema:'roundbox.gis/2',gis:g,roads:[road]});
+const chunks=chunkPlan(d);assert.equal(chunks.length,16);assert.equal(chunks.reduce((n,c)=>n+c.roads.length,0),4);assert.equal(chunks.reduce((n,c)=>n+c.buildings.length,0),1);assert.equal(chunks[0].cells,16);assert.equal(chunks[15].maxX,500);assert.ok(chunks.flatMap(c=>c.roads).every(r=>r.points.every(p=>p[1]===1)));
+assert.equal(terrainStep(100,1),2);assert.equal(terrainStep(220,2),4);assert.equal(terrainStep(180,4),4);assert.equal(terrainStep(70,4),1);
+assert.throws(()=>normalizeGISRef({version:1,source:'https',hash:'a'.repeat(64),size:1000}));assert.throws(()=>normalizeGISRef({version:1,source:'local',hash:'a'.repeat(64),size:1001}));assert.equal(normalizeGISRef({version:1,source:'github',hash:'a'.repeat(64),size:1000}).size,1000);
+assert.throws(()=>normalizeDataset({...d,gis:{...g,n:64}}));assert.throws(()=>normalizeDataset({...d,roads:[road,road]}));
+const edge=normalizeDataset({...d,roads:[{...road,points:[[0,1,-500],[0,1,500]]}]});assert.equal(chunkPlan(edge).flatMap(c=>c.roads).length,4);
+console.log('GIS chunk fixtures passed');

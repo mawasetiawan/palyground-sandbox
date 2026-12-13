@@ -1,3 +1,4 @@
+import {findApproachPath} from './approach-navigation.mjs?v=0.4.10';
 import {queueVehiclePawnHit} from './vehicle-pawn-hit.mjs?v=0.4.04';
 import {exactExitBlend} from './vehicle-pivot.mjs?v=0.4.06';
 import {itemCollision,itemTouchesActor,legacyGroundProxy} from './item-collision.mjs?v=0.3.48';
@@ -14,7 +15,7 @@ const pose=(p,q)=>{p.x=q.x;p.y=q.y;p.z=q.z};
 // Conservative chassis occupancy for ordinary pawn movement.
 export const blockPawnChassis=blockDynamicPawn;
 const edgeOK=(q,c,r)=>Math.abs(q.x)<=c.arena/2-r&&Math.abs(q.z)<=c.arena/2-r;
-// Only the owner can cross its reserved chassis during transfer.
+// Only the owner can cross its reserved chassis during the actual enter animation, not on foot.
 function freePoint(w,p,q,c,collider,exclude=null){return [q.x,q.y,q.z].every(Number.isFinite)&&edgeOK(q,c,c.playerRadius)&&q.y>=-.01&&!pawnObstacle(w,q,c,exclude)&&(!collider||!capsuleOverlap(collider,q,c.playerRadius,c.playerHeight))&&Object.values(w.players||{}).every(a=>a===p||a.hp<=0||(a.y||0)+c.playerHeight<=q.y||q.y+c.playerHeight<=(a.y||0)||Math.hypot(a.x-q.x,a.z-q.z)>=c.playerRadius*2)}
 function looseClear(w,q,c){return !Object.entries(w.items||{}).some(([id,o])=>o.kind!=='constraint'&&o.kind!=='interact'&&o.state==='ground'&&itemTouchesActor(itemCollision(w,id)||legacyGroundProxy(itemDefinition(w,o,c).hitRadius||.25),[o.x,o.y||0,o.z],q,c.playerRadius,c.playerHeight,-.001))}
 function exitClear(w,p,q,c,collider){return freePoint(w,p,q,c,collider)&&looseClear(w,q,c)}
@@ -25,7 +26,28 @@ const exactExitTimes=new WeakMap();
 export function exactVehicleExitThisTick(p,now){return exactExitTimes.get(p)===now}
 function stopVehicle(o){Object.assign(o,{driveSpeed:0,steer:0,vx:0,vy:0,vz:0});resetVehicleDynamics(o)}
 function movePawn(w,p,q,c,collider,floor,dt,speed,exclude=null,guard=false){const prior={x:p.x,y:p.y||0,z:p.z};const len=distance(p,q),t=Math.min(1,speed*dt/Math.max(.00001,len)),delta={x:(q.x-p.x)*t,y:(q.y-(p.y||0))*t,z:(q.z-p.z)*t};const next=collider?moveMeshCapsule(collider,prior,delta,c.playerRadius,c.playerHeight,floor):{x:p.x+delta.x,y:Math.max(floor?0:-100,(p.y||0)+delta.y),z:p.z+delta.z};if(guard){if(transferClear(w,p,prior,next,c,collider,exclude))pose(p,next);return distance(p,q)<.065&&transferClear(w,p,p,q,c,collider,exclude)}if(edgeOK(next,c,c.playerRadius)){pose(p,next);blockDynamicPawn(w,p,prior,c,exclude)}return distance(p,q)<.065}
-function phase(p,name,now){p.possession.phase=name;p.possession.phaseAt=now;p.actionSerial=(p.actionSerial||0)+1;p.action=name==='approach'?'move':'possess_'+name;p.actionUntil=0}
+const approachRoutes=new WeakMap();
+function walkVehicleApproach(w,p,o,d,row,q,c,collider,floor,dt,now){
+ const here=()=>({x:p.x,y:p.y||0,z:p.z}),safe=v=>freePoint(w,p,v,c,collider,null)&&looseClear(w,v,c),clear=(a,b)=>transferClear(w,p,a,b,c,collider,null);
+ // Check support while walking; do not create airborne shortcuts on elevated maps.
+ const supported=v=>floor&&v.y<=.012||!!collider&&moveMeshCapsule(collider,v,{x:0,y:-.07,z:0},c.playerRadius,c.playerHeight,floor).grounded;
+ const navigable=(a,b)=>{if(!clear(a,b))return false;const n=Math.max(1,Math.ceil(distance(a,b)/Math.max(.1,c.playerRadius*.6)));for(let i=1;i<=n;i++){const t=i/n;if(!supported({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t}))return false}return true};
+ if(distance(p,q)<.065&&safe(q)&&navigable(here(),q)){pose(p,q);return true}
+ let state=approachRoutes.get(p);if(!state){state={path:null,goal:null,nextPlan:0,checkAt:0};approachRoutes.set(p,state)}
+ if(state.goal&&distance(state.goal,q)>.12){state.path=null;state.nextPlan=0}
+ if(state.path?.length&&now>=state.checkAt){state.checkAt=now+250;if(!navigable(here(),state.path[0]))state.path=null}
+ if(!state.path?.length&&now>=state.nextPlan){const start=here(),scaled=scaledVehiclePossession(d,row);state.goal={...q};state.nextPlan=now+450;state.checkAt=now+250;
+  state.path=findApproachPath(start,q,navigable,{step:Math.max(.28,Math.min(.6,c.playerRadius*1.2)),padding:Math.max(3,Math.min(12,scaled.radius*2+2)),maxNodes:900});
+ }
+ const target=state.path?.[0];if(!target){p.action='idle';return false}
+ const dx=target.x-p.x,dz=target.z-p.z,l=Math.hypot(dx,dz);if(l>.01){const heading=Math.atan2(dx,dz);p.angle=(p.angle||0)+angleDelta(p.angle||0,heading)*Math.min(1,dt*12);p.inputX=dx/l;p.inputZ=dz/l}
+ const old=here(),len=distance(old,target),t=Math.min(1,d.approachSpeed*dt/Math.max(.00001,len)),next={x:old.x+(target.x-old.x)*t,y:old.y+(target.y-old.y)*t,z:old.z+(target.z-old.z)*t};
+ // Never push through an obstacle or snap to a waypoint if collision changed.
+ if(!navigable(old,next)){state.path=null;p.inputX=p.inputZ=0;p.action='idle';return false}
+ pose(p,next);if(distance(next,target)<.025){if(navigable(next,target)){pose(p,target);state.path.shift()}else state.path=null}
+ return distance(p,q)<.025&&safe(q)&&navigable(here(),q);
+}
+function phase(p,name,now){if(name!=='approach')approachRoutes.delete(p);p.possession.phase=name;p.possession.phaseAt=now;p.actionSerial=(p.actionSerial||0)+1;p.action=name==='approach'?'move':'possess_'+name;p.actionUntil=0}
 export function possessionDistance(w,p,o,c){const d=itemDefinition(w,o,c);return distance(p,localPoint(o,itemActor(w,o.actorId),d.possession.approach))}
 export function canPossess(w,p,o,c){return w.phase==='playing'&&(!p.aiSource||itemDefinition(w,o,c).possession?.preset==='vehicle'&&capturedLayout(w)?.actors.find(a=>a.id===p.aiSource)?.ai?.vehicleDrive===true)&&p.hp>0&&p.grounded&&!p.held&&!p.possession&&!p.prone&&!p.flying&&o.kind==='constraint'&&o.state==='ground'&&!o.useBy&&possessionDistance(w,p,o,c)<=itemDefinition(w,o,c).pickupRange}
 export function startPossession(w,id,p,itemId,c,now){const o=w.items[itemId];if(!o||!canPossess(w,p,o,c))return false;const row=itemActor(w,o.actorId);o.angle??=(row?.rotation?.[1]||0)*Math.PI/180;const d=itemDefinition(w,o,c).possession;if(d.preset==='vehicle')o.vehiclePivot=constraintPivot(w,itemId,o,d);Object.assign(o,{...(o.trafficRoute?{trafficActive:false,trafficLOD:2}:{}),state:'reserved',useBy:id,driveSpeed:0,steer:0,vx:0,vy:0,vz:0});resetVehicleDynamics(o);delete o.vehicleState;delete o.vehicleEvent;delete o.vehicleStepMs;delete o.vehicleMotionLoss;delete o.vehicleContactFlags;p.possession={itemId,phase:'approach',phaseAt:now,safe:[p.x,p.y||0,p.z]};p.aiming=false;p.dashUntil=0;p.chargeAt=0;p.landUntil=0;phase(p,'approach',now);return true}
@@ -37,7 +59,7 @@ export function releasePossession(w,id,p,c,collider=null,forced=true,abandon=fal
   stopVehicle(o);if(s.phase!=='approach'){const q=vehicleExitPoint(w,p,o,d,row,c,collider);pose(p,q);p.angle=(o.angle||0)+d.facing*Math.PI/180;exactExitTimes.set(p,w.at||0);p.teleportSeq=(p.teleportSeq||0)+1}
  }else if(forced&&(s.phase!=='approach'||!freePoint(w,p,p,c,collider))){const exit=localPoint(o,row,d.exit),safe=from(s.safe);if(freePoint(w,p,exit,c,collider))pose(p,exit);else if(safe&&freePoint(w,p,safe,c,collider))pose(p,safe)}
  Object.assign(o,{state:'ground',useBy:'',...(o.trafficRoute?{trafficResumeAt:(w.at||0)+2500}:{})});stopVehicle(o);if(d.preset==='vehicle')o.vehicleState='idle'}
- delete p.possession;p.inputX=p.inputZ=0;p.vy=0;p.dashUntil=0;p.chargeAt=0;if(!keepAction){p.action='idle';p.actionUntil=0;p.actionSerial=(p.actionSerial||0)+1}p.grounded=!collider&&p.y<=.01;return true
+ approachRoutes.delete(p);delete p.possession;p.inputX=p.inputZ=0;p.vy=0;p.dashUntil=0;p.chargeAt=0;if(!keepAction){p.action='idle';p.actionUntil=0;p.actionSerial=(p.actionSerial||0)+1}p.grounded=!collider&&p.y<=.01;return true
 }
 export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh){
  const s=p.possession;if(!s)return false;const o=w.items[s.itemId];if(!o||o.useBy!==id||s.forcedExit||!fresh||p.hp<=0||w.phase!=='playing'||p.action==='hit_reaction'){releasePossession(w,id,p,c,collider);return true}
@@ -50,9 +72,16 @@ export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh)
   phase(p,'exit',now);stopVehicle(o);return true
  }
  if(s.phase==='approach'){
-  const q=point('approach'),dx=q.x-p.x,dz=q.z-p.z;if(Math.hypot(dx,dz)>.01){p.angle=Math.atan2(dx,dz);p.inputX=dx/Math.max(.001,Math.hypot(dx,dz));p.inputZ=dz/Math.max(.001,Math.hypot(dx,dz))}
-  p.walking=true;p.grounded=true;p.action='move';if(exitClear(w,p,p,c,collider))s.safe=xyz(p);
-  if(movePawn(w,p,q,c,collider,floor,dt,d.approachSpeed,s.itemId,vehicle)){const seat=point('seat');if(!vehicle||transferClear(w,p,q,seat,c,collider,s.itemId)){pose(p,q);phase(p,'enter',now)}else if(elapsed>d.approachTimeout)releasePossession(w,id,p,c,collider,true)}
+  const q=point('approach');p.walking=true;p.grounded=true;p.action='move';if(exitClear(w,p,p,c,collider))s.safe=xyz(p);
+  if(vehicle){
+   // Navigation includes the reserved chassis. Only phase 'enter' may exclude it.
+   const arrived=walkVehicleApproach(w,p,o,d,row,q,c,collider,floor,dt,now);
+   if(arrived&&transferClear(w,p,q,point('seat'),c,collider,s.itemId)){pose(p,q);phase(p,'enter',now)}
+   else if(elapsed>d.approachTimeout)releasePossession(w,id,p,c,collider,true);
+   return true
+  }
+  const dx=q.x-p.x,dz=q.z-p.z;if(Math.hypot(dx,dz)>.01){p.angle=Math.atan2(dx,dz);p.inputX=dx/Math.max(.001,Math.hypot(dx,dz));p.inputZ=dz/Math.max(.001,Math.hypot(dx,dz))}
+  if(movePawn(w,p,q,c,collider,floor,dt,d.approachSpeed,s.itemId,false)){pose(p,q);phase(p,'enter',now)}
   else if(elapsed>d.approachTimeout)releasePossession(w,id,p,c,collider,true);return true
  }
  if(s.phase==='enter'||s.phase==='exit'){

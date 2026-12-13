@@ -1,0 +1,4 @@
+import assert from 'node:assert/strict';
+import {trafficTier,coordinateTraffic,routeTrack,normalizeRouteSpawn,smoothCameraGain} from '../route-traffic-policy.mjs';
+assert.equal(trafficTier(5),2);assert.equal(trafficTier(30),1);assert.equal(trafficTier(100),0);assert.equal(trafficTier(17,2),2);assert.equal(trafficTier(19,2),1);const track=routeTrack([[0,0,0],[0,0,20]]);const q=coordinateTraffic(track,{x:0,y:0,z:2},null,4,.1);assert.ok(Math.abs(q.z-2.4)<1e-8);assert.equal(q.x,0);assert.equal(normalizeRouteSpawn({autoDrive:false}).autoDrive,false);assert.ok(smoothCameraGain(40,.016,true)<.1);
+console.log('Traffic LOD policy passed');

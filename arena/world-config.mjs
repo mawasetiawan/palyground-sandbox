@@ -104,7 +104,7 @@ export function spawnFromLayout(layout,i,n,c){
  return {x:clamp(a.position[0]+Math.cos(angle)*overflow*.75,-edge,edge),z:clamp(a.position[2]+Math.sin(angle)*overflow*.75,-edge,edge),y:layout.floorEnabled===false||layout.actors.some(a=>a.type==='scene'&&a.collision==='mesh')?a.position[1]:0,angle:a.rotation[1]*Math.PI/180}
 }
 export function worldItemInstances(layout,c){
- const items={};for(const a of runtimeItemActors(layout,c)){const d=effectiveItemDefinition(layout,a,c);const edge=c.arena/2-c.playerRadius;if(a.routeSpawn&&(Math.abs(a.position[0])>edge||Math.abs(a.position[2])>edge))continue;const x=clamp(a.position[0],-edge,edge),z=clamp(a.position[2],-edge,edge);items[a.id]={kind:d.kind,...(d.kind==='constraint'?{angle:a.rotation[1]*Math.PI/180,driveSpeed:0,steer:0,wheelRoll:0,grounded:true}:{}),defId:d.id,actorId:a.id,x,y:a.position[1],z,state:'ground',holder:'',owner:'',vx:0,vy:0,vz:0,expires:0,resetX:x,resetZ:z,useUntil:0,useSeq:0,useBy:''}}
+ const items={};for(const a of runtimeItemActors(layout,c)){const d=effectiveItemDefinition(layout,a,c);const edge=c.arena/2-c.playerRadius;if(a.routeSpawn&&(Math.abs(a.position[0])>edge||Math.abs(a.position[2])>edge))continue;const x=clamp(a.position[0],-edge,edge),z=clamp(a.position[2],-edge,edge);items[a.id]={kind:d.kind,...(d.kind==='constraint'?{angle:a.rotation[1]*Math.PI/180,driveSpeed:0,steer:0,wheelRoll:0,grounded:true}:{}),defId:d.id,actorId:a.id,...(a.routeSpawn?{trafficRoute:a.routeSpawn,trafficLOD:0,trafficActive:false}:{}),x,y:a.position[1],z,state:'ground',holder:'',owner:'',vx:0,vy:0,vz:0,expires:0,resetX:x,resetZ:z,useUntil:0,useSeq:0,useBy:''}}
  return items
 }
 

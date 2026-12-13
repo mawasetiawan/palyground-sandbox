@@ -73,7 +73,7 @@ export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh)
  const vehicle=d.preset==='vehicle',exitRequest=vehicle?(actions.vehicleExit||inp.vehicleExit==null&&actions.pick):actions.pick;
  if(exitRequest&&(s.phase==='approach'||s.phase==='enter')){releasePossession(w,id,p,c,collider,true);return true}
  if(s.phase==='active'&&(exitRequest||vehicle&&s.exitPending)){
-  if(vehicle){stopVehicle(o);s.exitFrom=xyz(p);delete s.exitPending;delete s.exitTarget;delete s.exitVia;o.vehicleState='idle'}
+  if(vehicle){stopVehicle(o);o.vehicleExitAt=now;o.vehicleExitDuration=d.exitSeconds;s.exitFrom=xyz(p);delete s.exitPending;delete s.exitTarget;delete s.exitVia;o.vehicleState='idle'}
   else if(!freePoint(w,p,point('exit'),c,collider))return true;
   phase(p,'exit',now);stopVehicle(o);return true
  }
@@ -101,7 +101,7 @@ export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh)
   else if(elapsed>seconds+d.approachTimeout){if(entering)releasePossession(w,id,p,c,collider);else {pose(p,point('seat'));phase(p,'active',now)}}return true
  }
  if(d.preset==='vehicle'&&inp.vehicleDriving===false)inp={...inp,x:0,z:0,vehicleBrake:false,vehicleReverse:false};
- if(p.aiSource&&inp.trafficEmergency){o.driveSpeed=o.vx=o.vz=o.inertiaX=o.inertiaZ=0}if(!p.aiSource||!stepTrafficLODDrive(o,d,row,inp,c,dt))stepDrivenConstraint(w,s.itemId,o,d,row,inp,actions,c,dt,now,collider,floor,p,id,!!p.aiSource);
+ if(p.aiSource&&d.preset==='vehicle')inp=trafficRecovery(w,s.itemId,o,d,row,inp,c,dt,now,collider,floor,p);if(p.aiSource&&inp.trafficEmergency){o.driveSpeed=o.vx=o.vz=o.inertiaX=o.inertiaZ=0}if(!p.aiSource||!stepTrafficLODDrive(o,d,row,inp,c,dt))stepDrivenConstraint(w,s.itemId,o,d,row,inp,actions,c,dt,now,collider,floor,p,id,!!p.aiSource);
  pose(p,point('seat'));p.angle=(o.angle||0)+d.facing*Math.PI/180;p.grounded=true;p.inputX=Number(inp.x)||0;p.inputZ=Number(inp.z)||0;p.walking=inp.walk===true;p.action='possess_active';return true
 }
 export function possessionAnimation(p,w,c,clips){
@@ -111,7 +111,7 @@ export function possessionAnimation(p,w,c,clips){
 
 // Same authoritative chassis dynamics for occupied and autonomous vehicles.
 export function stepDrivenConstraint(w,itemId,o,d,row,inp,actions,c,dt,now,collider,floor,driver=null,driverId=null,directional=false){if(!(dt>0))return;
- const scaled=scaledVehiclePossession(d,row),drive=d.preset==='vehicle'?{...scaled,vehicle:{...scaled.vehicle,controlMode:directional?'directional':vehicleStyle(c,d)}}:d;const baseStep=driveStep(o,drive,inp,dt),step=d.preset==='vehicle'?vehicleMotion(o,drive,baseStep,inp,dt):baseStep,v=d[d.preset],r=d.radius,h=Math.max(2*r,d.height),wasGround=o.grounded!==false;let vy=o.vy||0;
+ const scaled=scaledVehiclePossession(d,row),drive=d.preset==='vehicle'?{...scaled,vehicle:{...scaled.vehicle,controlMode:inp.trafficRecoveryReverse?'classic':directional?'directional':vehicleStyle(c,d),...(inp.trafficRecoveryReverse?{reverseSpeed:Math.min(1.5,scaled.vehicle.reverseSpeed)}:{})}}:d;const baseStep=driveStep(o,drive,inp,dt),step=d.preset==='vehicle'?vehicleMotion(o,drive,baseStep,inp,dt):baseStep,v=d[d.preset],r=d.radius,h=Math.max(2*r,d.height),wasGround=o.grounded!==false;let vy=o.vy||0;
  if(d.preset==='mounted'&&actions.jump&&wasGround&&v.jumpSpeed>0)vy=v.jumpSpeed;
  vy-=v.gravity*dt;const delta={x:step.dx,y:vy*dt,z:step.dz},start={x:o.x,y:o.y||0,z:o.z},next=moveConstraint(w,itemId,o,d,c,delta,step.angle,collider,floor,driver,d.preset==='vehicle'&&d.vehicle.dynamics?{mass:physicsMass({kind:'constraint',possession:d}),bounce:d.vehicle.impactBounce,dt,vx:step.dx/dt,vz:step.dz/dt}:null);
  const candidate={...o,...next},seat=localPoint(candidate,row,d.seat),seatBlocked=d.preset!=='vehicle'&&(collider&&capsuleOverlap(collider,seat,c.playerRadius,c.playerHeight)||pawnObstacle(w,seat,c,itemId));
@@ -130,4 +130,20 @@ function stepTrafficLODDrive(o,d,row,inp,c,dt){if(!o.trafficRoute||!o.trafficAct
  const angle=(o.angle||0)+clamp(angleDelta(o.angle||0,q.angle),-2.5*elapsed,2.5*elapsed),aligned=Math.abs(angleDelta(angle,q.angle))<Math.PI/2,origin=centeredOrigin(o,pivot,angle),dx=aligned?q.x-center.x:0,dz=aligned?q.z-center.z:0,edge=c.arena/2-scaled.radius;
  if(Math.abs(center.x+dx)>edge||Math.abs(center.z+dz)>edge){o.vx=o.vz=o.driveSpeed=0;return true}
  Object.assign(o,{x:origin.x+dx,y:aligned?q.y:o.y,z:origin.z+dz,angle,vx:dx/elapsed,vz:dz/elapsed,vy:0,driveSpeed:Math.hypot(dx,dz)/elapsed,grounded:true,steer:0,bodyPitch:0,bodyRoll:0,vehicleState:aligned?'cruise':'idle',wheelRoll:((o.wheelRoll||0)+Math.hypot(dx,dz)/scaled.vehicle.wheelRadius)%(Math.PI*2)});return true
+}
+
+const recoveryMemory=new WeakMap();
+// Host-only collision recovery. Probe the real chassis without applying impulses before choosing a maneuver.
+export function trafficRecovery(w,id,o,d,row,input,c,dt,now,collider,floor,driver){
+ if(!input.trafficRouteIntent||input.trafficYield||input.vehicleBrake||o.trafficActive&&o.trafficLOD<2){recoveryMemory.delete(o);return input}
+ let r=recoveryMemory.get(o);if(!r){r={phase:'drive',until:0,attempts:0,blockedAt:0,side:1};recoveryMemory.set(o,r)}
+ const stopped=Math.hypot(o.vx||0,o.vz||0)<.18,blocked=!!((o.vehicleContactFlags||0)&6)||o.vehicleMotionLoss>.03,brake=()=>({...input,x:0,z:0,vehicleBrake:true,vehicleReverse:false});
+ const test=(dx,dz,angle)=>{const q=moveConstraint(w,id,o,d,c,{x:dx,y:0,z:dz},angle,collider,floor,driver,null);return !q.blocked&&!q.wall&&Math.hypot(q.centerDX-dx,q.centerDZ-dz)<.06};
+ const a=o.angle||0,reverse=(side,len)=>{const turn=side*.28,mid=a+turn*.5;return test(-Math.sin(mid)*len,-Math.cos(mid)*len,a+turn)};
+ if(r.phase==='drive'){if(blocked&&stopped)r.blockedAt ||=now;else if(!blocked){r.blockedAt=0;r.attempts=0}if(!(blocked&&stopped&&now-r.blockedAt>=200))return input;r.phase='brake';r.until=now+300}
+ if(r.phase==='brake'){if(now<r.until||!stopped)return brake();const signs=r.attempts%2?[ -1,1,0]:[1,-1,0];const side=signs.find(sign=>reverse(sign,.65));if(side===undefined){r.phase='wait';r.until=now+900;return brake()}r.side=side;r.phase='reverse';r.until=now+850;r.attempts++;return brake()}
+ if(r.phase==='reverse'){if(now<r.until&&reverse(r.side,Math.max(.18,1.5*dt+.08)))return {...input,x:r.side*.65,z:0,vehicleReverse:true,trafficRecoveryReverse:true,vehicleBrake:false};r.phase='settle';r.until=now+250;return brake()}
+ if(r.phase==='settle'){if(now<r.until||!stopped)return brake();const heading=Math.atan2(input.x,input.z),choices=[r.side,-r.side,0].map(sign=>heading+sign*.65),angle=choices.find(h=>test(Math.sin(h)*.5,Math.cos(h)*.5,h));if(angle===undefined){r.phase='wait';r.until=now+900;return brake()}r.heading=angle;r.phase='rejoin';r.until=now+850}
+ if(r.phase==='rejoin'){if(now<r.until&&!blocked&&test(Math.sin(r.heading)*.25,Math.cos(r.heading)*.25,r.heading))return {...input,x:Math.sin(r.heading)*.22,z:Math.cos(r.heading)*.22,vehicleBrake:false};r.phase='drive';r.blockedAt=0;return brake()}
+ if(r.phase==='wait'){if(now<r.until)return brake();r.phase='brake';r.until=now+200;return brake()}return brake()
 }

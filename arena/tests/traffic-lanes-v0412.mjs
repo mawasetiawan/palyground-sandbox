@@ -1,0 +1,4 @@
+import assert from 'node:assert/strict';
+import {trafficPaths,distributedSpawnPoints,routeTrack,chooseTrafficLane} from '../route-traffic-policy.mjs';
+const paths=trafficPaths([[0,0,0],[0,0,100]],false,{vehicleLaneOffset:2});assert.equal(paths.vehicleLanes.length,2);assert.equal(paths.vehicleLanes[0].points[0][0],-2);assert.equal(paths.vehicleLanes[1].points[0][2],100);const pts=distributedSpawnPoints(paths.vehicleLanes,false,{count:6,spacing:5});assert.equal(pts.length,6);assert.ok(Math.min(...pts.map(p=>p.z))<20&&Math.max(...pts.map(p=>p.z))>80);assert.equal(pts.filter(p=>p.lane==='left').length,3);
+console.log('Two-way lanes and spread spawns passed');

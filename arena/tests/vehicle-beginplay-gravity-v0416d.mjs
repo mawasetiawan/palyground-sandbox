@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {defaultWorldLayout,normalizeDefinition,normalizeActor,serializeWorldLayout,normalizeWorldLayout,worldItemInstances,itemDefinition} from '../world-config.mjs';
+import {stepParkedConstraints,bindConstraintCollisions} from '../constraint-physics.mjs';
+import {stepTraffic} from '../traffic-runtime.mjs';
+import {createMeshCollider} from '../mesh-collision.mjs';
+import {fitItemCollision} from '../item-collision.mjs';
+const cfg={arena:100,playerRadius:.38,playerHeight:1.65},dt=.05;
+function fixture(proxy='legacy',y=8,scale=1){const doc=defaultWorldLayout(cfg);doc.definitions=[normalizeDefinition({id:'car',kind:'constraint',possession:{preset:'vehicle',proxy,vehicle:{gravity:9.8,mass:777,maxSpeed:13}}},cfg)];doc.actors=[normalizeActor({id:'spawn_a',type:'spawn',position:[-25,0,-25]},100),normalizeActor({id:'car_a',type:'item',defId:'car',position:[0,y,0],scale:[scale,scale,scale]},100)];const layout=serializeWorldLayout(doc,cfg),w={phase:'playing',layout,players:{},items:worldItemInstances(normalizeWorldLayout(layout,cfg),cfg),at:1000};if(proxy==='box'){const points=[];for(const x of [-1,1])for(const y of [0,1])for(const z of [-.5,.5])points.push([x*scale,y*scale,z*scale]);bindConstraintCollisions(w,new Map([['car_a',{shape:fitItemCollision('box',points),yaw:0}]]))}return w}
+function step(w,collider=null,floor=true,traffic=false){if(traffic)stepTraffic(w,cfg,dt,w.at,collider,floor);stepParkedConstraints(w,cfg,dt,collider,floor);w.at+=dt*1000}
+for(const proxy of ['legacy','box'])for(const scale of [1,3]){const w=fixture(proxy,8,scale),o=w.items.car_a,before=w.layout;assert.equal(o.grounded,false);step(w);assert.ok(o.y<8&&o.y>7&&o.vy<0&&!o.grounded);for(let i=0;i<80;i++)step(w);assert.ok(Math.abs(o.y)<.015);assert.equal(o.grounded,true);assert.equal(o.vy,0);assert.equal(o.vx,0);assert.equal(w.layout,before);assert.equal(itemDefinition(w,o,cfg).possession.vehicle.mass,777);assert.equal(itemDefinition(w,o,cfg).possession.vehicle.maxSpeed,13)}
+const traffic=fixture('legacy',8),car=traffic.items.car_a;car.trafficRoute='road_a';car.trafficLOD=0;car.trafficActive=true;step(traffic,null,true,true);assert.equal(car.trafficLOD,2);assert.equal(car.trafficActive,false);assert.ok(car.y<8);for(let i=0;i<80;i++)step(traffic,null,true,true);assert.equal(car.grounded,true);assert.equal(car.y,0);assert.equal(car.trafficLOD,0);assert.equal(car.trafficActive,true);assert.equal(car.vy,0);
+console.log('Parked vehicle gravity integration fixtures');

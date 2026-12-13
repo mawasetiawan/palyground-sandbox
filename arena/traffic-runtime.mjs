@@ -11,6 +11,8 @@ export function stepTraffic(w,c,dt,now,collider,floor){if(w.phase!=='playing'||!
  const driver=w.players?.[o.useBy],occupied=o.state==='possessed'&&driver?.aiSource&&driver.hp>0&&driver.possession?.phase==='active'&&driver.possession.itemId===id;if(!occupied&&(o.state!=='ground'||o.useBy)){o.trafficActive=false;o.trafficLOD=2;continue}
  const scaled=scaledVehiclePossession(d,row),pivot=o.vehiclePivot||constraintPivot(w,id,o,d),center=vehicleCenter(o,pivot);o.vehiclePivot=pivot;
  const nearest=actors.reduce((n,a)=>a===driver?n:Math.min(n,Math.hypot(a.x-center.x,a.z-center.z)),Infinity),near=scaled.radius+Math.max(4,def.pickupRange||0)+3,tier=trafficTier(nearest,o.trafficLOD,normalizeTrafficLOD(routes.get(o.trafficRoute)?.traffic?.lod),near);
+ // A parked vehicle must acquire real support before distance LOD may freeze it.
+ if(!occupied&&(o.grounded!==true||Math.abs(o.vy||0)>.01)){o.trafficLOD=2;o.trafficActive=false;continue}
  if(occupied&&o.trafficLOD!==tier)resetVehicleDynamics(o);o.trafficLOD=tier;o.trafficActive=tier<2;
  if(tier===0||!occupied&&tier<2){o.vx=o.vy=o.vz=o.driveSpeed=o.steer=0;o.vehicleState='idle'}
  }}

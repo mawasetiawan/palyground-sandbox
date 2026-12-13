@@ -1,4 +1,5 @@
 // Data-driven class compatibility: preserve existing serialized type/kind.
+import {normalizeActorHit} from './vehicle-pawn-hit.mjs?v=0.4.04';
 export const classOf=(row,definition)=>{const t=row?.type||row?.actorType,k=definition?.kind||row?.kind;return ['player','npc','enemy'].includes(t)?{class:'Character',subclass:t}:t==='item'||k?{class:'Interactable',subclass:k==='constraint'?'Constraint':k==='consume'?'Consumable':k==='interact'?'Timed Interaction':'Throwable'}:{class:'World',subclass:t||'scene'}};
 export const POSSESSION_PHASES=['enter','idle','move','exit'];
 export const POSSESSION_SLOTS=['vehicle','mounted'].flatMap(p=>POSSESSION_PHASES.map(s=>({id:p+'_'+s,label:(p==='vehicle'?'Vehicle':'Mounted')+' · '+s[0].toUpperCase()+s.slice(1),mode:['enter','exit'].includes(s)?'once':'loop',event:p+'_'+s})));
@@ -22,7 +23,7 @@ export function normalizePossession(raw={}){
  for(const [key,fields] of [['vehicle',VEHICLE_FIELDS],['mounted',MOUNT_FIELDS]]){const src=v[key]||{},vals={};for(const [k,[d,a,b]] of Object.entries(fields))vals[k]=num(src[k],d,a,b);out[key]=vals}
  const slots={};for(const phase of POSSESSION_PHASES){const s=v.animations?.[phase];slots[phase]=typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)?s:preset+'_'+phase}out.animations=slots;
  out.wheels={};for(const [id,role] of Object.entries(v.wheels||{}).slice(0,64))if(/^[\d.]+:[\da-f]+$/.test(id)&&WHEEL_ROLES.includes(role))out.wheels[id]=role;
- for(const [k,[def,lo,hi]] of Object.entries(VEHICLE_DYNAMICS_FIELDS))out.vehicle[k]=num(v.vehicle?.[k],def,lo,hi);out.vehicle.dynamics=v.vehicle?.dynamics!==false;
+ for(const [k,[def,lo,hi]] of Object.entries(VEHICLE_DYNAMICS_FIELDS))out.vehicle[k]=num(v.vehicle?.[k],def,lo,hi);out.vehicle.dynamics=v.vehicle?.dynamics!==false;if(v.vehicle?.actorHit&&typeof v.vehicle.actorHit==='object')out.vehicle.actorHit=normalizeActorHit(v.vehicle.actorHit);
  if(['directional','classic'].includes(v.vehicle?.controlMode))out.vehicle.controlMode=v.vehicle.controlMode;if(['legacy','box','circle','convex','exact'].includes(v.proxy))out.proxy=v.proxy;out.spinSign=v.spinSign===-1?-1:1;if(v.boneRig)out.boneRig=normalizeBoneRig(v.boneRig);if(Array.isArray(v.vehicleFX))out.vehicleFX=normalizeVehicleFX(v.vehicleFX);if(v.vehicleClips)out.vehicleClips=normalizeVehicleClips(v.vehicleClips);out.mountClips={idle:typeof v.mountClips?.idle==='string'?v.mountClips.idle.slice(0,120):'',move:typeof v.mountClips?.move==='string'?v.mountClips.move.slice(0,120):''};return out
 }
 export function localPoint(o,row,point){

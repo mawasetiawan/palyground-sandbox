@@ -14,3 +14,13 @@ export function normalizeTrafficLOD(raw={}){const physicsRadius=num(raw?.physics
 export function trafficTier(distance,previous=0,config={},minNear=0){const l=normalizeTrafficLOD(config),near=Math.max(l.physicsRadius,minNear),far=Math.max(l.simulationRadius,near+8);return distance<=near+(previous===2?4:0)?2:distance<=far+(previous>0?5:0)?1:0}
 export function coordinateTraffic(track,car,progress,speed,dt){const hit=projectTrack(track,car,progress)||projectTrack(track,car);if(!hit)return null;const dist=Math.max(0,speed*dt),q=pointAt(track,hit.distance+(hit.error>.35?0:dist));if(!q)return null;const dx=q.x-car.x,dz=q.z-car.z,len=Math.hypot(dx,dz),t=len>.00001?Math.min(1,dist/len):1;return {x:car.x+dx*t,y:(car.y||0)+(q.y-(car.y||0))*t,z:car.z+dz*t,angle:len>.001?Math.atan2(dx,dz):q.angle}}
 export function smoothCameraGain(rate,dt,transition){return 1-Math.exp(-Math.max(.1,transition?Math.min(5,Math.max(2,rate)):rate)*Math.max(0,dt))}
+
+export function trafficDriverAllowed(profile,route=null){if(!profile||profile.vehicleDrive===false)return false;return route?route.type==='route'&&route.traffic?.spawn?.enabled===true&&route.traffic?.spawn?.autoDrive!==false&&route.traffic?.vehicleEnabled!==false:profile.vehicleDrive===true}
+export function trafficDriverChance(profile){return num(profile?.vehicleChance,.65,0,1)}
+export function laneObstacle(track,center,car,actors,driver,config){const projection=projectTrack(track,center);if(!projection)return null;const radius=Math.max(.2,config.radius||.85),pawnRadius=config.pawnRadius||.38,speed=Math.max(Math.abs(car.driveSpeed||0),Math.hypot(car.vx||0,car.vz||0)),brake=Math.max(.1,config.brake||4),front=Math.max(radius,config.length||0),reach=front+pawnRadius+1.1+speed*.4+speed*speed/(2*brake),half=radius+pawnRadius+.3;let best=null;
+ for(const a of actors){if(a===driver||a.hp<=0||a.possession?.phase==='active'||Math.abs((a.y||0)-(center.y||0))>Math.max(1.4,config.height||1.2))continue;
+ const dx=a.x-center.x,dz=a.z-center.z,distance=Math.hypot(dx,dz),forward=dx*Math.sin(car.angle||0)+dz*Math.cos(car.angle||0),side=Math.abs(dx*Math.cos(car.angle||0)-dz*Math.sin(car.angle||0));
+ const hit=projectTrack(track,a,projection.distance);let arc=hit?hit.distance-projection.distance:Infinity;if(track.closed&&arc<0)arc+=track.length;
+ const ahead=forward>=-.15&&forward<=reach&&side<=half||hit&&arc>=0&&arc<=reach&&hit.error<=half&&distance<=reach+half;
+ if(ahead&&(!best||distance<best.distance))best={actor:a,distance,emergency:distance<front+pawnRadius+.65};
+ }return best}

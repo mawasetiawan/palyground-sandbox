@@ -64,10 +64,44 @@ export function convertOSM(elements,g){
 }
 export function mercator(lat,lon,z){const n=256*2**z,s=Math.sin(clamp(lat,-85,85)*rad);return [(lon+180)/360*n,(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n]}
 export function unmercator(x,y,z){const n=256*2**z;return [Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/rad,x/n*360-180]}
-export async function captureGIS(lat,lon,size,signal){
- const b=bounds(lat,lon,size),query='[out:json][timeout:25];(way["highway"]('+b.join(',')+');way["building"]('+b.join(',')+'););out geom;';
- const response=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(query),{signal});if(!response.ok)throw Error('Overpass HTTP '+response.status);
- const osm=await response.json();if(osm.remark||!Array.isArray(osm.elements))throw Error(osm.remark||'Invalid Overpass data.');if(osm.elements.length>5000)throw Error('Capture too dense. Reduce arena size.');
+// Public instances are best-effort. One sequential attempt per provider.
+export const OVERPASS_ENDPOINTS=[
+ 'https://overpass-api.de/api/interpreter',
+ 'https://overpass.private.coffee/api/interpreter'
+];
+function abortError(){const e=Error('Capture cancelled');e.name='AbortError';return e}
+export async function fetchOSMWays(query,{signal,onProgress=()=>{},request=globalThis.fetch,timeoutMs=27000}={}){
+ const failures=[];
+ for(let i=0;i<OVERPASS_ENDPOINTS.length;i++){
+  if(signal?.aborted)throw abortError();
+  const endpoint=OVERPASS_ENDPOINTS[i],host=new URL(endpoint).hostname,ac=new AbortController();
+  const cancel=()=>ac.abort();signal?.addEventListener('abort',cancel,{once:true});
+  const timer=setTimeout(cancel,timeoutMs);
+  try{
+   onProgress('OSM server '+(i+1)+'/'+OVERPASS_ENDPOINTS.length+': '+host+(i?' (fallback)':''));
+   const response=await request(endpoint+'?data='+encodeURIComponent(query),{signal:ac.signal});
+   if(signal?.aborted)throw abortError();
+   if(!response.ok){
+    const e=Error('HTTP '+response.status);e.permanent=[400,413,414].includes(response.status);throw e
+   }
+   const osm=await response.json();
+   if(signal?.aborted)throw abortError();
+   if(ac.signal.aborted)throw Error('Request timed out');
+   if(osm?.remark||!Array.isArray(osm?.elements))throw Error(osm?.remark?'Server returned incomplete data':'Invalid OSM response');
+   if(osm.elements.length>5000){const e=Error('Capture too dense. Reduce arena size.');e.permanent=true;throw e}
+   return osm
+  }catch(e){
+   if(signal?.aborted)throw abortError();
+   if(e.permanent)throw Error(host+': '+e.message);
+   failures.push(host+': '+(ac.signal.aborted?'timeout':String(e.message||e).slice(0,180)));
+  }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel)}
+ }
+ throw Error('All OSM servers unavailable ('+failures.join('; ')+'). Try Capture again later; for dense areas use a smaller arena. No world data was changed.')
+}
+export async function captureGIS(lat,lon,size,signal,onProgress=()=>{}){
+ const b=bounds(lat,lon,size),query='[out:json][timeout:20];(way["highway"]('+b.join(',')+');way["building"]('+b.join(',')+'););out geom;';
+ const osm=await fetchOSMWays(query,{signal,onProgress});
+ onProgress('OSM data received. Loading elevation tiles…');
  const n=GIS_GRID,zoom=13,tiles=new Map();
  async function tile(tx,ty){const key=tx+'/'+ty;if(!tiles.has(key))tiles.set(key,(async()=>{const r=await fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+zoom+'/'+key+'.png',{signal});if(!r.ok)throw Error('DEM HTTP '+r.status);const bitmap=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none'});try{const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0);return ctx.getImageData(0,0,256,256).data}finally{bitmap.close()}})());return tiles.get(key)}
  async function pixel(x,y){const tx=Math.floor(x/256),ty=Math.floor(y/256),p=await tile(tx,ty),i=((y-ty*256)*256+x-tx*256)*4;if(p[i+3]!==255)throw Error('Missing DEM sample');return p[i]*256+p[i+1]+p[i+2]/256-32768}

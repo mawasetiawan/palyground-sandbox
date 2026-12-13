@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {normalizeTraffic,trafficPaths,routeTrack,pointAt,projectTrack,routeSteering,routeSpawnDistances} from '../route-traffic-policy.mjs';
+import {settings,createWorld,tick} from '../core.mjs';
+import {defaultWorldLayout,normalizeWorldLayout,serializeWorldLayout,runtimeItemActors,itemActor,itemDefinition} from '../world-config.mjs';
+const pts=[[0,0,0],[0,0,10],[10,0,10]],paths=trafficPaths(pts,false);assert.deepEqual(paths.vehicle,pts);assert.equal(paths.pedestrian.length,2);
+const track=routeTrack(paths.vehicle);assert.equal(track.length,20);assert.deepEqual(routeSpawnDistances(track,{count:6,start:50,spacing:5}),[10,15,20]);assert.equal(pointAt(track,12).x,2);assert.equal(projectTrack(track,{x:.2,y:0,z:4}).distance,4);assert.ok(routeSteering(track,{x:0,y:0,z:4,angle:0,driveSpeed:2},4,4,8).z>0);
+const c=settings({arena:80,timeTrial:false}),doc=defaultWorldLayout(c);doc.actors=doc.actors.filter(a=>a.type==='spawn').slice(0,1);
+doc.definitions.push({id:'car',kind:'constraint',pickupRange:4,possession:{approach:[-2,0,0],seat:[0,.7,0],exit:[-2,0,0],vehicle:{maxSpeed:8,dynamics:false}}});
+doc.actors.push({id:'r',type:'route',position:[0,0,0],points:[[0,0,0],[0,0,25]],smooth:false,traffic:{vehicleOffset:0,pedestrianOffset:2,spawn:{enabled:true,source:'def:car',count:2,start:0,spacing:10}}},{id:'bot',type:'npc',position:[-2,0,0],ai:{vehicleDrive:true,vehicleSearch:12,routeId:'r',routeJoinRadius:8,interactChance:0}});
+c.worldLayout=serializeWorldLayout(doc,c);const layout=normalizeWorldLayout(c.worldLayout,c),generated=runtimeItemActors(layout,c);assert.equal(generated.length,2);assert.deepEqual(generated.map(a=>a.position),[[0,0,0],[0,0,10]]);assert.equal(layout.actors.filter(a=>a.type==='item').length,0);
+const w=createWorld({},c,1000,'playing');const bot=w.players.ai_bot_0;assert.equal(Object.keys(w.items).length,2);const id=generated[0].id;assert.equal(itemActor(w,id).routeSpawn,'r');assert.equal(itemDefinition(w,w.items[id],c).possession.vehicle.maxSpeed,8);let driven=false;for(let i=0;i<200;i++){tick(w,{},c,.05,1050+i*50);if(bot.aiState==='drive_route'&&w.items[id].z>1)driven=true}assert.ok(driven);assert.ok(Math.abs(w.items[id].x)<1);
+console.log('Traffic route, saved vehicle spawner and host driving checks passed');

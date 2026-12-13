@@ -1,0 +1,20 @@
+import {capturedLayout,itemDefinition,itemActor,routeTrafficPaths} from './world-config.mjs?v=0.4.07';
+import {routeTrack,projectTrack,routeSteering,normalizeTraffic} from './route-traffic-policy.mjs?v=0.4.07';
+import {localPoint} from './possession-config.mjs?v=0.3.92';
+import {vehicleCenter} from './vehicle-pivot.mjs?v=0.4.06';
+const memory=new WeakMap(),cache=new WeakMap(),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+function routes(layout){if(!layout)return [];let r=cache.get(layout);if(!r){r=layout.actors.filter(a=>a.type==='route').map(a=>({id:a.id,track:routeTrack(routeTrafficPaths(a).vehicle,a.closed),speed:normalizeTraffic(a.traffic,a.road).vehicleSpeed})).filter(a=>a.track.length>1);cache.set(layout,r)}return r}
+function nearestRoute(layout,p,profile){let best=null;for(const r of routes(layout)){if(profile.routeId&&profile.routeId!==r.id)continue;const hit=projectTrack(r.track,p);if(hit&&hit.error<=profile.routeJoinRadius&&(!best||hit.error<best.hit.error))best={...r,hit}}return best}
+export function resetVehicleAI(p){memory.delete(p)}
+export function vehicleAIInput(w,id,p,c,profile,base,now,probe){if(profile.vehicleDrive!==true&&!p.possession)return null;let s=memory.get(p);if(!s){s={next:0,wasMounted:false,route:null,progress:null,started:0,lastProgress:0,lastAt:now};memory.set(p,s)}
+ const input={...base,vehicleEnter:p.vehicleEnter||0,vehicleExit:p.vehicleExit||0,vehicleDriving:true,vehicleBrake:false,vehicleReverse:false,x:0,z:0,walk:true,charging:false,aim:null},layout=capturedLayout(w);
+ if(p.possession){s.wasMounted=true;const o=w.items[p.possession.itemId];if(!o)return input;const d=itemDefinition(w,o,c);if(d.possession?.preset!=='vehicle')return input;if(p.possession.phase!=='active'){p.aiState='vehicle_'+p.possession.phase;return input}const center={...o,...vehicleCenter(o,o.vehiclePivot),y:o.y||0};if(!s.route){s.route=nearestRoute(layout,center,profile);s.progress=s.route?.hit.distance??null;s.started=now;s.lastAt=now;s.lastProgress=s.progress??0}
+ const leave=()=>{input.vehicleBrake=true;if(Math.hypot(o.vx||0,o.vz||0)<.3&&Math.abs(o.driveSpeed||0)<.3)input.vehicleExit++;p.aiState='vehicle_stop';return input};
+ if(profile.vehicleDrive!==true||!s.route||now-s.started>(profile.vehicleSeconds??60)*1000||p.retaliationTarget)return leave();
+ const drive=routeSteering(s.route.track,center,s.progress,s.route.speed,d.possession.vehicle.maxSpeed);if(drive.lost||drive.end)return leave();s.progress=drive.progress;if(Math.abs(s.progress-s.lastProgress)>.35){s.lastProgress=s.progress;s.lastAt=now}if(now-s.lastAt>9000)return leave();input.x=drive.x;input.z=drive.z;input.walk=false;p.aiState='drive_route';return input
+ }
+ if(s.wasMounted){s.wasMounted=false;s.route=null;s.progress=null;s.next=now+5000}if(now<s.next||p.held||p.hp<=0||!p.grounded||p.prone||p.flying||p.retaliationTarget||['hit_reaction','hit','interact'].includes(p.action)&&now<p.actionUntil)return null;
+ let best=null;for(const [key,o] of Object.entries(w.items||{})){if(o.kind!=='constraint'||o.state!=='ground'||o.useBy)continue;const d=itemDefinition(w,o,c);if(d.possession?.preset!=='vehicle')continue;const row=itemActor(w,o.actorId),approach=localPoint(o,row,d.possession.approach),distance=dist(p,approach);const r=nearestRoute(layout,{...o,...vehicleCenter(o,o.vehiclePivot),y:o.y||0},profile);if(Math.abs((p.y||0)-approach.y)>1.5||distance>(profile.vehicleSearch??12)||!r||!r.track.closed&&r.track.length-r.hit.distance<.9)continue;if(!best||distance<best.distance)best={key,d,approach,distance}}
+ if(!best)return null;const {key,d,approach,distance}=best;input.aiInteract=key;p.aiState='seek_vehicle';if(distance<=d.pickupRange*.9&&now>=(p.cooldown||0)){input.vehicleEnter++;return input}
+ if(distance<.05)return input;const x=(approach.x-p.x)/distance,z=(approach.z-p.z)/distance;let score=-1;for(const a of [0,.65,-.65,1.25,-1.25]){const vx=x*Math.cos(a)-z*Math.sin(a),vz=x*Math.sin(a)+z*Math.cos(a),free=probe?probe(p,vx,vz):1,n=free*(.7+.3*Math.cos(a));if(n>score){score=n;input.x=vx*free;input.z=vz*free}}return input
+}

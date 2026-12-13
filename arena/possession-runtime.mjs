@@ -6,7 +6,7 @@ import {vehicleStyle} from './input-gestures.mjs?v=0.3.95';
 import {vehicleMotion,vehicleContact,resetVehicleDynamics} from './vehicle-dynamics.mjs?v=0.3.95';
 import {blockPawnChassis as blockDynamicPawn,pawnObstacle,moveConstraint,constraintPivot} from './constraint-physics.mjs?v=0.3.93';
 import {localPoint,driveStep,angleDelta,approachValue,scaledVehiclePossession} from './possession-config.mjs?v=0.3.92';
-import {itemDefinition,itemActor} from './world-config.mjs?v=0.3.56';
+import {itemDefinition,itemActor,capturedLayout} from './world-config.mjs?v=0.3.56';
 import {moveMeshCapsule,capsuleOverlap} from './mesh-collision.mjs?v=0.3.20';
 // Host is the sole owner of both sides of the association. No client-owned rigid body.
 const distance=(a,b)=>Math.hypot(a.x-b.x,(a.y||0)-(b.y||0),a.z-b.z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -27,7 +27,7 @@ function stopVehicle(o){Object.assign(o,{driveSpeed:0,steer:0,vx:0,vy:0,vz:0});r
 function movePawn(w,p,q,c,collider,floor,dt,speed,exclude=null,guard=false){const prior={x:p.x,y:p.y||0,z:p.z};const len=distance(p,q),t=Math.min(1,speed*dt/Math.max(.00001,len)),delta={x:(q.x-p.x)*t,y:(q.y-(p.y||0))*t,z:(q.z-p.z)*t};const next=collider?moveMeshCapsule(collider,prior,delta,c.playerRadius,c.playerHeight,floor):{x:p.x+delta.x,y:Math.max(floor?0:-100,(p.y||0)+delta.y),z:p.z+delta.z};if(guard){if(transferClear(w,p,prior,next,c,collider,exclude))pose(p,next);return distance(p,q)<.065&&transferClear(w,p,p,q,c,collider,exclude)}if(edgeOK(next,c,c.playerRadius)){pose(p,next);blockDynamicPawn(w,p,prior,c,exclude)}return distance(p,q)<.065}
 function phase(p,name,now){p.possession.phase=name;p.possession.phaseAt=now;p.actionSerial=(p.actionSerial||0)+1;p.action=name==='approach'?'move':'possess_'+name;p.actionUntil=0}
 export function possessionDistance(w,p,o,c){const d=itemDefinition(w,o,c);return distance(p,localPoint(o,itemActor(w,o.actorId),d.possession.approach))}
-export function canPossess(w,p,o,c){return w.phase==='playing'&&!p.aiSource&&p.hp>0&&p.grounded&&!p.held&&!p.possession&&!p.prone&&!p.flying&&o.kind==='constraint'&&o.state==='ground'&&!o.useBy&&possessionDistance(w,p,o,c)<=itemDefinition(w,o,c).pickupRange}
+export function canPossess(w,p,o,c){return w.phase==='playing'&&(!p.aiSource||itemDefinition(w,o,c).possession?.preset==='vehicle'&&capturedLayout(w)?.actors.find(a=>a.id===p.aiSource)?.ai?.vehicleDrive===true)&&p.hp>0&&p.grounded&&!p.held&&!p.possession&&!p.prone&&!p.flying&&o.kind==='constraint'&&o.state==='ground'&&!o.useBy&&possessionDistance(w,p,o,c)<=itemDefinition(w,o,c).pickupRange}
 export function startPossession(w,id,p,itemId,c,now){const o=w.items[itemId];if(!o||!canPossess(w,p,o,c))return false;const row=itemActor(w,o.actorId);o.angle??=(row?.rotation?.[1]||0)*Math.PI/180;const d=itemDefinition(w,o,c).possession;if(d.preset==='vehicle')o.vehiclePivot=constraintPivot(w,itemId,o,d);Object.assign(o,{state:'reserved',useBy:id,driveSpeed:0,steer:0,vx:0,vy:0,vz:0});resetVehicleDynamics(o);delete o.vehicleState;delete o.vehicleEvent;delete o.vehicleStepMs;delete o.vehicleMotionLoss;delete o.vehicleContactFlags;p.possession={itemId,phase:'approach',phaseAt:now,safe:[p.x,p.y||0,p.z]};p.aiming=false;p.dashUntil=0;p.chargeAt=0;p.landUntil=0;phase(p,'approach',now);return true}
 // Exit is authored exactly; ordinary movement collision resumes next tick.
 export function releasePossession(w,id,p,c,collider=null,forced=true,abandon=false){
@@ -66,7 +66,7 @@ export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh)
   else if(elapsed>seconds+d.approachTimeout){if(entering)releasePossession(w,id,p,c,collider);else {pose(p,point('seat'));phase(p,'active',now)}}return true
  }
  if(d.preset==='vehicle'&&inp.vehicleDriving===false)inp={...inp,x:0,z:0,vehicleBrake:false,vehicleReverse:false};
- const scaled=scaledVehiclePossession(d,row),drive=d.preset==='vehicle'?{...scaled,vehicle:{...scaled.vehicle,controlMode:vehicleStyle(c,d)}}:d;const baseStep=driveStep(o,drive,inp,dt),step=d.preset==='vehicle'?vehicleMotion(o,drive,baseStep,inp,dt):baseStep,v=d[d.preset],r=d.radius,h=Math.max(2*r,d.height),wasGround=o.grounded!==false;let vy=o.vy||0;
+ const scaled=scaledVehiclePossession(d,row),drive=d.preset==='vehicle'?{...scaled,vehicle:{...scaled.vehicle,controlMode:p.aiSource?'directional':vehicleStyle(c,d)}}:d;const baseStep=driveStep(o,drive,inp,dt),step=d.preset==='vehicle'?vehicleMotion(o,drive,baseStep,inp,dt):baseStep,v=d[d.preset],r=d.radius,h=Math.max(2*r,d.height),wasGround=o.grounded!==false;let vy=o.vy||0;
  if(d.preset==='mounted'&&actions.jump&&wasGround&&v.jumpSpeed>0)vy=v.jumpSpeed;
  vy-=v.gravity*dt;const delta={x:step.dx,y:vy*dt,z:step.dz},start={x:o.x,y:o.y||0,z:o.z},next=moveConstraint(w,s.itemId,o,d,c,delta,step.angle,collider,floor,p,d.preset==='vehicle'&&d.vehicle.dynamics?{mass:physicsMass({kind:'constraint',possession:d}),bounce:d.vehicle.impactBounce,dt,vx:step.dx/dt,vz:step.dz/dt}:null);
  const candidate={...o,...next},seat=localPoint(candidate,row,d.seat),seatBlocked=d.preset!=='vehicle'&&(collider&&capsuleOverlap(collider,seat,c.playerRadius,c.playerHeight)||pawnObstacle(w,seat,c,s.itemId));

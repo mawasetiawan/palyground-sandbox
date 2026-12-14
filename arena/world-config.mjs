@@ -1,3 +1,4 @@
+import {ENTITY_TYPES,normalizeEntity} from './entity-class-policy.mjs?v=0.4.61';
 const streamDefinitionCache=new WeakMap();
 import {normalizeReactiveAI,normalizeMumbles} from './reactive-ai-policy.mjs?v=0.4.59';
 import {normalizeBoundary,boundaryFor,insideBoundary,projectBoundary} from './world-boundary.mjs?v=0.4.50';
@@ -27,7 +28,7 @@ export const ITEM_COLLISIONS=['legacy','box','convex','circle'];
 export const HIT_FX_PRESETS=['smoke','dust','sparks','splash','none'];
 export function hitFXPreset(v){return HIT_FX_PRESETS.includes(v)?v:'smoke'}
 export function hitFXCode(v){return HIT_FX_PRESETS.indexOf(hitFXPreset(v))}
-export const ACTOR_TYPES=['item','spawn','scene','npc','enemy','ai_spawner','route'];
+export const ACTOR_TYPES=['item','spawn','scene','npc','enemy','ai_spawner','route',...ENTITY_TYPES];
 export const AI_ACTOR_TYPES=['npc','enemy','ai_spawner'];
 export {CHARACTER_PARTS};
 export const MAX_AI_ACTORS=12;
@@ -72,7 +73,7 @@ export function normalizeAI(raw,type='enemy'){raw=raw||{};const role=type==='npc
 export function normalizeActor(raw,arena=22){
  const type=ACTOR_TYPES.includes(raw?.type)?raw.type:null;if(!type||!id(raw.id))return null;
  const p=normalizeActorPosition(raw.position,type,arena);
- return {id:raw.id,type,...(typeof raw.minimapVisible==='boolean'?{minimapVisible:raw.minimapVisible}:{}),...(id(raw.entityClassId)?{entityClassId:raw.entityClassId}:{}),name:text(raw.name,type,64)||type,defId:type==='item'?text(raw.defId,'',48):'',...(type==='item'&&id(raw.itemAttributeGroup)?{itemAttributeGroup:raw.itemAttributeGroup}:{}),...(type==='item'&&raw.itemOverrides&&Object.keys(raw.itemOverrides).length?{itemOverrides:normalizeItemOverrides(raw.itemOverrides,{kind:raw.itemOverrides.kind||(raw.itemOverrides.possession?'constraint':'consume')})}:{}),visual:type==='scene'?worldAsset(raw.visual):'',...(['scene','item','route'].includes(type)&&Object.keys(normalizeSmartPatch(raw.smartMaterial)).length?{smartMaterial:normalizeSmartPatch(raw.smartMaterial)}:{}),collision:type==='scene'&&raw.collision==='mesh'?'mesh':'off',position:p,rotation:vec(raw.rotation,[0,0,0],-360,360),scale:vec(raw.scale,[1,1,1],.01,50),...(AI_ACTOR_TYPES.includes(type)?{ai:normalizeAI(raw.ai,type)}:{}),...(type==='route'?{points:Array.isArray(raw.points)?raw.points.slice(0,MAX_ROUTE_POINTS).map(p=>vec(p,[0,0,0],-Math.max(1000,arena),Math.max(1000,arena))):[],closed:raw.closed===true,smooth:raw.smooth!==false,...(raw.generateArea===true?{generateArea:true}:{}),...(raw.road&&typeof raw.road==='object'?{road:normalizeRoad(raw.road)}:{}),...(raw.traffic&&typeof raw.traffic==='object'?{traffic:normalizeTraffic(raw.traffic,raw.road)}:{})}:{})};
+ return {id:raw.id,type,...(typeof raw.minimapVisible==='boolean'?{minimapVisible:raw.minimapVisible}:{}),...(id(raw.entityClassId)?{entityClassId:raw.entityClassId}:{}),name:text(raw.name,type,64)||type,defId:type==='item'?text(raw.defId,'',48):'',...(type==='item'&&id(raw.itemAttributeGroup)?{itemAttributeGroup:raw.itemAttributeGroup}:{}),...(type==='item'&&raw.itemOverrides&&Object.keys(raw.itemOverrides).length?{itemOverrides:normalizeItemOverrides(raw.itemOverrides,{kind:raw.itemOverrides.kind||(raw.itemOverrides.possession?'constraint':'consume')})}:{}),visual:type==='scene'||ENTITY_TYPES.includes(type)?worldAsset(raw.visual):'',...(['scene','item','route'].includes(type)&&Object.keys(normalizeSmartPatch(raw.smartMaterial)).length?{smartMaterial:normalizeSmartPatch(raw.smartMaterial)}:{}),collision:type==='scene'&&raw.collision==='mesh'?'mesh':'off',...(ENTITY_TYPES.includes(type)?{entity:normalizeEntity(type,raw.entity)}:{}),position:p,rotation:vec(raw.rotation,[0,0,0],-360,360),scale:vec(raw.scale,[1,1,1],.01,50),...(AI_ACTOR_TYPES.includes(type)?{ai:normalizeAI(raw.ai,type)}:{}),...(type==='route'?{points:Array.isArray(raw.points)?raw.points.slice(0,MAX_ROUTE_POINTS).map(p=>vec(p,[0,0,0],-Math.max(1000,arena),Math.max(1000,arena))):[],closed:raw.closed===true,smooth:raw.smooth!==false,...(raw.generateArea===true?{generateArea:true}:{}),...(raw.road&&typeof raw.road==='object'?{road:normalizeRoad(raw.road)}:{}),...(raw.traffic&&typeof raw.traffic==='object'?{traffic:normalizeTraffic(raw.traffic,raw.road)}:{})}:{})};
 }
 export function normalizeWorldLayout(raw,c={}){
  if(typeof raw==='string'){try{raw=JSON.parse(checkedWorldLayoutText(raw))}catch{return null}}

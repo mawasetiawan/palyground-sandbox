@@ -1,6 +1,7 @@
+import {ENTITY_TYPES} from './entity-class-policy.mjs?v=0.4.61';
 import {effectiveItemDefinition,normalizeActor,normalizeDefinition,serializeWorldLayout,MAX_AI_ACTORS} from './world-config.mjs?v=0.4.17';
 export const RACK_KEY='rb3.objectTemplates.v1',RACK_LIMIT=128;
-const clone=v=>JSON.parse(JSON.stringify(v)),schema='roundbox.object-template-rack/1',types=['scene','item','spawn','npc','enemy','ai_spawner','route'];
+const clone=v=>JSON.parse(JSON.stringify(v)),schema='roundbox.object-template-rack/1',types=['scene','item','spawn','npc','enemy','ai_spawner','route',...ENTITY_TYPES];
 function validId(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{1,48}$/.test(v)}
 export function validateRack(raw){if(raw?.schema!==schema||!Array.isArray(raw.entries)||raw.entries.length>RACK_LIMIT)throw Error('Invalid object rack; original data preserved.');const seen=new Set();for(const t of raw.entries){if(!validId(t?.id)||seen.has(t.id)||typeof t.name!=='string'||!t.name.trim()||t.name.length>64||typeof t.scope!=='string'||t.entryKind!==undefined&&!['entity','setup'].includes(t.entryKind)||!types.includes(t.actor?.type)||!validId(t.actor.id)||t.actor.type==='item'&&!t.definition)throw Error('Invalid object template; original data preserved.');seen.add(t.id)}return raw}
 export function readRack(storage=localStorage){const text=storage.getItem(RACK_KEY);if(text===null)return {schema,entries:[]};try{return validateRack(JSON.parse(text))}catch(e){throw Error('Object rack cannot be read. Export/recover original storage before editing: '+e.message)}}
@@ -13,7 +14,7 @@ export function makeTemplate(layout,actor,cfg,scope,id,entryKind='setup'){
  return {id,name:String(actor.name||actor.type).slice(0,64),scope:String(scope),origin:'world',entryKind:entryKind==='entity'?'entity':'setup',actor:row,...(definition?{definition:clone(definition)}:{})}
 }
 export function createEntityTemplate({id,name,type,visual='',definition=null,scope='bank'},cfg){
- if(!validId(id)||typeof name!=='string'||!name.trim()||!['scene','item','spawn','npc','enemy','ai_spawner'].includes(type))throw Error('Invalid entity definition');
+ if(!validId(id)||typeof name!=='string'||!name.trim()||!['scene','item','spawn','npc','enemy','ai_spawner',...ENTITY_TYPES].includes(type))throw Error('Invalid entity definition');
  if(type==='item'&&!definition)throw Error('Select an item definition');
  const d=type==='item'?normalizeDefinition({...definition,id:'definition'},cfg):null;
  const actor=normalizeActor({id:'template',type,name:name.trim().slice(0,64),defId:d?.id,visual,collision:type==='scene'&&visual?'mesh':'off',position:[0,0,0]},cfg.arena);

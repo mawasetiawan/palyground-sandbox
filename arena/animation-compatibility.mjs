@@ -24,7 +24,7 @@ export function rigTrackBindings(source,target,clip,parseTrack){
  const name=p.objectName==='bones'?p.objectIndex:p.nodeName,s=find(src,name),d=find(dst,name,true),size=p.propertyName==='quaternion'?4:3;
  if(!name||!s||s.isMesh||!d||!d.isBone||t.getValueSize?.()!==size)return null;
  if(used.has(d)&&used.get(d)!==s)return null;used.set(d,s);
- if(p.propertyName==='quaternion'||(p.propertyName==='position'&&retargetBoneKey(name)==='hips'||s.name===d.name&&['position','scale'].includes(p.propertyName)&&retargetBoneKey(name)!=='root'))playable++;
+ if(p.propertyName==='quaternion'||(p.propertyName==='position'&&retargetBoneKey(name)==='hips'||s.name===d.name&&['position','scale'].includes(p.propertyName)&&!['root','rootmotion','motionroot','rootbone','armatureroot'].includes(retargetBoneKey(name))))playable++;
  bindings.set(t,{source:s,target:d,property:p.propertyName})
  }return playable?bindings:null
 }

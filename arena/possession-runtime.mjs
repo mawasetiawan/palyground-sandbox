@@ -115,7 +115,7 @@ function stepPossessionImpl(w,id,p,inp,actions,c,dt,now,collider,floor,fresh){
   else if(!freePoint(w,p,point('exit'),c,collider))return true;
   phase(p,'exit',now);if(!vehicle)stopVehicle(o);return true
  }
- if(vehicle&&(s.phase==='approach'||s.phase==='enter')&&(o.vehicleImpactUntil||0)>now){const before={x:o.x,y:o.y||0,z:o.z};stepExitConstraint(w,s.itemId,o,d,c,dt,collider,floor,d.vehicle.drag,p,id);if(s.phase==='enter'){const q={x:p.x+o.x-before.x,y:(p.y||0)+(o.y||0)-before.y,z:p.z+o.z-before.z};if(transferClear(w,p,p,q,c,collider,s.itemId))pose(p,q)}s.phaseAt+=dt*1000;return true}
+ if(vehicle&&(s.phase==='approach'||s.phase==='enter')&&(o.vehicleImpactUntil||0)>now){const before={x:o.x,y:o.y||0,z:o.z};stepExitConstraint(w,s.itemId,o,d,c,dt,collider,floor,d.vehicle.drag,p,id);setEntryGuide(p,0,[point('approach')]);if(s.phase==='enter'){const q={x:p.x+o.x-before.x,y:(p.y||0)+(o.y||0)-before.y,z:p.z+o.z-before.z};if(transferClear(w,p,p,q,c,collider,s.itemId))pose(p,q)}s.phaseAt+=dt*1000;return true}
  if(s.phase==='approach'){
   const q=point('approach');p.walking=true;p.grounded=true;p.action='move';if(exitClear(w,p,p,c,collider))s.safe=xyz(p);
   if(vehicle){

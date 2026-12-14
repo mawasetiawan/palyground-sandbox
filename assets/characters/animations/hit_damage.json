@@ -1,0 +1,7 @@
+{
+  "schema": "roundbox.animation-slot/1",
+  "slot": "hit_damage",
+  "glb": "assets/library/model/animation.hit_damage/790ee93a-3c76-41b3-937d-978f8fdb4a73-hit_damage.glb",
+  "clip": "Animation",
+  "action": "hit_damage"
+}

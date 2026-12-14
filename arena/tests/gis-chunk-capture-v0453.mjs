@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {bounds,osmProviders,OVERPASS_ENDPOINTS,osmCaptureChunks,osmChunkQuery,captureOSMChunks,clearOSMChunkCache,decodeOSM,fetchOSMWays} from '../world-gis.mjs';
+const lat=-7.98,lon=112.63,extent=bounds(lat,lon,10000),chunks=osmCaptureChunks(lat,lon,10000,2500);
+assert.equal(chunks.length,16);assert.equal(osmCaptureChunks(lat,lon,10000,5000).length,4);assert.equal(osmCaptureChunks(lat,lon,10000,1000).length,100);assert.equal(chunks[0].box[0],extent[0]);assert.ok(Math.abs(chunks.at(-1).box[3]-extent[3])<1e-10);assert.equal(chunks[0].box[3],chunks[1].box[1]);assert.equal(osmProviders(lat,lon).length,3);assert.ok(osmChunkQuery(extent,120).includes('[timeout:120]'));
+const way=id=>({type:'way',id,tags:{highway:'residential'},geometry:[{lat,lon},{lat:lat-.001,lon}]});
+const opt={chunkSize:5000,pause:async()=>{},cooldowns:new Map(),maxElements:100};
+let calls=0;clearOSMChunkCache();
+await assert.rejects(captureOSMChunks(lat,lon,10000,{...opt,fetchChunk:async(q,o)=>{calls++;if(calls===3)throw Error('network offline');o.onSuccess(OVERPASS_ENDPOINTS[0]);return {elements:[way(1),way(calls+1)]}}}),/2 complete/);assert.equal(calls,3);
+calls=0;const result=await captureOSMChunks(lat,lon,10000,{...opt,fetchChunk:async()=>{calls++;return {elements:[way(1),way(10+calls)]}}});assert.equal(calls,2);assert.equal(result.elements.length,5);
+clearOSMChunkCache();calls=0;await assert.rejects(captureOSMChunks(lat,lon,5000,{...opt,fetchChunk:async()=>{calls++;if(calls===1)throw Error('HTTP 504');if(calls===3)throw Error('network offline');return {elements:[way(1)]}}}),/1 complete/);
+calls=0;const split=await captureOSMChunks(lat,lon,5000,{...opt,fetchChunk:async()=>{calls++;return {elements:[way(1)]}}});assert.equal(calls,3);assert.equal(split.elements.length,1);
+clearOSMChunkCache();calls=0;await assert.rejects(captureOSMChunks(lat,lon,5000,{...opt,fetchChunk:async()=>{calls++;throw Error('HTTP 429')}}),/429/);assert.equal(calls,1);
+const ac=new AbortController();ac.abort();await assert.rejects(captureOSMChunks(lat,lon,5000,{...opt,signal:ac.signal,fetchChunk:async()=>{throw Error('unexpected')}}),{name:'AbortError'});
+assert.throws(()=>decodeOSM('<!DOCTYPE html><html>error</html>'),/non-OSM HTML/);assert.throws(()=>decodeOSM('<!DOCTYPE osm [<!ENTITY x "bad">]><osm/>'),/Unsupported XML/);
+const queryCalls=[],co=new Map();const data=await fetchOSMWays('query',{providers:osmProviders(lat,lon),cooldowns:co,request:async u=>{queryCalls.push(u);return queryCalls.length===1?{ok:false,status:429,headers:{get:()=>'120'}}:{ok:true,text:async()=>JSON.stringify({elements:[way(3)]})}}});assert.equal(queryCalls.length,2);assert.equal(data.elements.length,1);assert.ok(co.get(queryCalls[0])>Date.now()+110000);
+console.log('GIS chunk capture fixtures passed');

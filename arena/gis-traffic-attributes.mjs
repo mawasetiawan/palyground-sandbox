@@ -42,3 +42,22 @@ export function pedestrianMoveAllowed(attributes,a,b){if(!attributes)return true
  if(before.length&&after.every(r=>before.some(q=>q.id===r.id))){const depth=(p,h)=>Math.max(0,...h.map(q=>q.half-segmentDistance(p,q.a,q.b)));return depth(b,after)<depth(a,before)-.0001}return false
 }
 export function zebraTriangles(q){const out=[],w=q.width-.22;if(w<=0)return out;const n=Math.max(3,Math.floor(w/.55)),stride=w/n,point=(a,b)=>[q.x+q.ux*a+q.nx*b,q.y,q.z+q.uz*a+q.nz*b];for(let i=0;i<n;i++){const b=-w/2+i*stride,a=b+stride*.6,L=-q.length/2,R=q.length/2;out.push(point(L,b),point(L,a),point(R,a),point(L,b),point(R,a),point(R,b))}return out}
+
+// Select existing baked points; retain authored per-road count for small maps.
+export function initialGISSpawnGroups(points,count){const n=Math.min(points.length,Math.max(1,count||1));if(!n)return [];const out=[];for(let i=0;i<n;i++){const k=Math.min(points.length-1,Math.floor((i+.5)*points.length/n));out.push([points[k],...points.slice(Math.max(0,k-4),k).reverse(),...points.slice(k+1,k+5)])}return out}
+const crossings=new WeakMap();
+export function crossingInput(attributes,p,profile,base,now,probe,items,random=Math.random){
+ if(!attributes||!p.aiSource||p.possession||p.hp<=0||p.prone||p.flying)return null;
+ let s=crossings.get(p);if(!s){s={next:0,last:null,active:null};crossings.set(p,s)}
+ if(p.action==='hit_reaction'&&now<p.actionUntil){s.active=null;return null}
+ if(s.active&&now>s.active.until){s.active=null;s.next=now+10000}
+ if(!s.active&&now>=s.next){s.next=now+1800;let best=null;
+ for(const q of attributes.crossNear(p)){if(profile.routeId&&profile.routeId!==q.roadId||q.id===s.last)continue;for(let i=0;i<2;i++){const d=dist(p,q.ends[i]);if(d<3.5&&(!best||d<best.d))best={q,i,d}}}
+ if(best){s.last=best.q.id;s.next=now+12000;if(random()<.35)s.active={...best,phase:'approach',until:now+20000}}else s.last=null
+ }
+ const a=s.active;if(!a)return null;
+ const from=a.q.ends[a.i],to=a.q.ends[1-a.i];let goal=a.phase==='approach'?from:to;
+ if(dist(p,goal)<.28){if(a.phase==='approach'){a.phase='wait';goal=from}else if(a.phase==='cross'){s.active=null;s.next=now+15000;const lanes=attributes.byRoad.get(a.q.roadId)?.paths?.pedestrian;if(p.streamProfile&&profile.routeId===a.q.roadId&&lanes?.length===2){const d0=Math.min(...stationPath(lanes[0]).segs.map(s=>segmentDistance(to,s.a,s.b))),d1=Math.min(...stationPath(lanes[1]).segs.map(s=>segmentDistance(to,s.a,s.b)));p.streamProfile={...p.streamProfile,routeLane:a.q.roadId+':'+(d0<d1?0:1)}}return null}}
+ if(a.phase==='wait'){const danger=Object.values(items||{}).some(o=>o.kind==='constraint'&&Math.hypot(o.vx||0,o.vz||0)>.6&&dist(o,a.q)<12&&((a.q.x-o.x)*(o.vx||0)+(a.q.z-o.z)*(o.vz||0))>0);if(danger){p.aiState='wait_crosswalk';return {...base,x:0,z:0,walk:true}}a.phase='cross';goal=to}
+ const d=dist(p,goal),x=d?(goal.x-p.x)/d:0,z=d?(goal.z-p.z)/d:0;const free=probe?probe(p,x,z):1;p.aiState=a.phase==='cross'?'cross_zebra':'approach_zebra';return {...base,x:free>.1?x:0,z:free>.1?z:0,walk:true}
+}

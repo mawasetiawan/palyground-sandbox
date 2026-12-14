@@ -1,3 +1,4 @@
+import {boundaryFor,insideBoundary,shapeInsideBoundary} from './world-boundary.mjs?v=0.4.50';
 import {aiProfile} from './actor-ai.mjs?v=0.4.45';
 import {vehicleEntryReference,entryDistance,findEntryStage} from './vehicle-entry-policy.mjs?v=0.4.46';
 import {heightAt} from './world-gis.mjs?v=0.4.16';
@@ -25,9 +26,9 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,(a.y||0)-(b.y||0),a.z-b.z),clamp=(v,a,b
 const pose=(p,q)=>{p.x=q.x;p.y=q.y;p.z=q.z};
 // Conservative chassis occupancy for ordinary pawn movement.
 export const blockPawnChassis=blockDynamicPawn;
-const edgeOK=(q,c,r)=>Math.abs(q.x)<=c.arena/2-r&&Math.abs(q.z)<=c.arena/2-r;
+const edgeOK=(w,q,c,r)=>insideBoundary(boundaryFor(capturedLayout(w),c),q.x,q.z,r);
 // Only the owner can cross its reserved chassis during the actual enter animation, not on foot.
-function freePoint(w,p,q,c,collider,exclude=null){const r=actorRadius(p,c),h=actorHeight(p,c);return [q.x,q.y,q.z].every(Number.isFinite)&&edgeOK(q,c,r)&&q.y>=-.01&&!pawnObstacle(w,{...q,actorScale:p.actorScale,prone:p.prone},c,exclude)&&(!collider||!capsuleOverlap(collider,q,r,h))&&Object.values(w.players||{}).every(a=>a===p||a.hp<=0||(a.y||0)+actorHeight(a,c)<=q.y||q.y+h<=(a.y||0)||Math.hypot(a.x-q.x,a.z-q.z)>=r+actorRadius(a,c))}
+function freePoint(w,p,q,c,collider,exclude=null){const r=actorRadius(p,c),h=actorHeight(p,c);return [q.x,q.y,q.z].every(Number.isFinite)&&edgeOK(w,q,c,r)&&q.y>=-.01&&!pawnObstacle(w,{...q,actorScale:p.actorScale,prone:p.prone},c,exclude)&&(!collider||!capsuleOverlap(collider,q,r,h))&&Object.values(w.players||{}).every(a=>a===p||a.hp<=0||(a.y||0)+actorHeight(a,c)<=q.y||q.y+h<=(a.y||0)||Math.hypot(a.x-q.x,a.z-q.z)>=r+actorRadius(a,c))}
 function looseClear(w,q,c,p){return !Object.entries(w.items||{}).some(([id,o])=>o.kind!=='constraint'&&o.kind!=='interact'&&o.state==='ground'&&itemTouchesActor(itemCollision(w,id)||legacyGroundProxy(itemDefinition(w,o,c).hitRadius||.25),[o.x,o.y||0,o.z],q,actorRadius(p,c),actorHeight(p,c),-.001))}
 function exitClear(w,p,q,c,collider){return freePoint(w,p,q,c,collider)&&looseClear(w,q,c,p)}
 const xyz=q=>[q.x,q.y||0,q.z],from=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)?{x:a[0],y:a[1],z:a[2]}:null;
@@ -42,7 +43,7 @@ export function vehicleExitPoint(w,p,o,d,row,c,collider,floor=worldFloorEnabled(
 const exactExitTimes=new WeakMap();
 export function exactVehicleExitThisTick(p,now){return exactExitTimes.get(p)===now}
 function stopVehicle(o){resetDriveAssist(o);Object.assign(o,{driveSpeed:0,steer:0,vx:0,vy:0,vz:0,assistHeld:false,assistActive:false});resetVehicleDynamics(o)}
-function movePawn(w,p,q,c,collider,floor,dt,speed,exclude=null,guard=false){const prior={x:p.x,y:p.y||0,z:p.z};const len=distance(p,q),t=Math.min(1,speed*dt/Math.max(.00001,len)),delta={x:(q.x-p.x)*t,y:(q.y-(p.y||0))*t,z:(q.z-p.z)*t};const next=guard?{x:prior.x+delta.x,y:prior.y+delta.y,z:prior.z+delta.z}:collider?moveMeshCapsule(collider,prior,delta,actorRadius(p,c),actorHeight(p,c),floor):{x:p.x+delta.x,y:Math.max(floor?0:-100,(p.y||0)+delta.y),z:p.z+delta.z};if(guard){if(transferClear(w,p,prior,next,c,collider,exclude))pose(p,next);return distance(p,q)<.065&&transferClear(w,p,p,q,c,collider,exclude)}if(edgeOK(next,c,actorRadius(p,c))){pose(p,next);blockDynamicPawn(w,p,prior,c,exclude)}return distance(p,q)<.065}
+function movePawn(w,p,q,c,collider,floor,dt,speed,exclude=null,guard=false){const prior={x:p.x,y:p.y||0,z:p.z};const len=distance(p,q),t=Math.min(1,speed*dt/Math.max(.00001,len)),delta={x:(q.x-p.x)*t,y:(q.y-(p.y||0))*t,z:(q.z-p.z)*t};const next=guard?{x:prior.x+delta.x,y:prior.y+delta.y,z:prior.z+delta.z}:collider?moveMeshCapsule(collider,prior,delta,actorRadius(p,c),actorHeight(p,c),floor):{x:p.x+delta.x,y:Math.max(floor?0:-100,(p.y||0)+delta.y),z:p.z+delta.z};if(guard){if(transferClear(w,p,prior,next,c,collider,exclude))pose(p,next);return distance(p,q)<.065&&transferClear(w,p,p,q,c,collider,exclude)}if(edgeOK(w,next,c,actorRadius(p,c))){pose(p,next);blockDynamicPawn(w,p,prior,c,exclude)}return distance(p,q)<.065}
 const approachRoutes=new WeakMap(),enterApproach=new WeakMap(),approachProgress=new WeakMap();
 function walkVehicleApproach(w,p,o,d,row,q,c,collider,floor,dt,now){
  if(p.grounded&&floor&&!collider&&p.y>0&&p.y<=.1&&exitClear(w,p,{x:p.x,y:0,z:p.z},c,collider))p.y=0;
@@ -160,7 +161,7 @@ function stepTrafficLODDrive(w,id,o,d,row,inp,c,dt){if(!o.trafficRoute||!o.traff
  const accumulated=(trafficClock.get(o)||0)+dt;if(accumulated<.1){trafficClock.set(o,accumulated);return true}trafficClock.set(o,0);
  const elapsed=Math.min(.25,accumulated),scaled=scaledVehiclePossession(d,row),pivot=o.vehiclePivot||[0,0,0],center={...vehicleCenter(o,pivot),y:o.y||0},speed=gearTarget(o,Math.min(scaled.vehicle.maxSpeed,Math.hypot(inp.x||0,inp.z||0)*scaled.vehicle.maxSpeed),scaled.vehicle.maxSpeed),q=coordinateTraffic(inp.trafficTrack,center,inp.trafficProgress,speed,elapsed);if(!q){o.vx=o.vz=o.driveSpeed=0;return true}
  const angle=(o.angle||0)+clamp(angleDelta(o.angle||0,q.angle),-2.5*elapsed,2.5*elapsed),aligned=Math.abs(angleDelta(angle,q.angle))<Math.PI/2,origin=centeredOrigin(o,pivot,angle),dx=aligned?q.x-center.x:0,dz=aligned?q.z-center.z:0,edge=c.arena/2-scaled.radius;
- if(Math.abs(center.x+dx)>edge||Math.abs(center.z+dz)>edge){o.vx=o.vz=o.driveSpeed=0;return true}
+ if(!shapeInsideBoundary(boundaryFor(capturedLayout(w),c),{x:origin.x+dx,z:origin.z+dz},constraintShape(w,id,{...o,angle},angle),scaled.radius)){o.vx=o.vz=o.driveSpeed=0;return true}
  const terrain=worldTerrain(w),probe={...o,x:origin.x+dx,z:origin.z+dz,angle},tilt=terrain?terrainPose(terrain,probe,scaled,pivot,elapsed,true):{},shape=terrain&&constraintShape(w,id,{...probe,...tilt},angle),support=terrain?vehicleTerrainFloor(terrain,probe,shape,scaled):null;Object.assign(o,{x:origin.x+dx,y:terrain&&support!==null?support+.005:aligned?q.y:o.y,z:origin.z+dz,angle,...tilt,vx:dx/elapsed,vz:dz/elapsed,vy:0,driveSpeed:Math.hypot(dx,dz)/elapsed,grounded:true,steer:0,bodyPitch:0,bodyRoll:0,vehicleState:aligned?'cruise':'idle',wheelRoll:((o.wheelRoll||0)+Math.hypot(dx,dz)/scaled.vehicle.wheelRadius)%(Math.PI*2)});return true
 }
 

@@ -1071,3 +1071,6 @@ dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
 #rb3-panel[data-type=dev] :is(.rb3-pool-slider,.rb3-gis-inline-range input[type=range])::-webkit-slider-thumb{width:13px;height:13px;margin-top:-4px}
 #rb3-panel[data-type=dev] :is(.rb3-pool-slider,.rb3-gis-inline-range input[type=range])::-moz-range-track,#rb3-panel[data-type=dev] :is(.rb3-pool-slider,.rb3-gis-inline-range input[type=range])::-moz-range-progress{height:5px}
 #rb3-panel[data-type=dev] :is(.rb3-pool-slider,.rb3-gis-inline-range input[type=range])::-moz-range-thumb{width:13px;height:13px}
+
+/* v0.4.50 boundary and screen anchor controls */
+.rb3-boundary-diagram{max-width:220px;align-self:center;width:100%;margin:3px 0}.rb3-anchor-control{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;margin:5px 0;font-size:11px}.rb3-anchor-grid{display:grid;grid-template-columns:repeat(3,24px);gap:2px}.rb3-anchor-grid button{height:23px;min-width:0;padding:0!important;border-radius:4px;background:#212731;color:#c8cfdb;border:1px solid #ffffff20}.rb3-anchor-grid button[aria-pressed=true]{background:#ffd052;color:#1e222a;border-color:#ffd052}.rb3-anchor-control>button{grid-column:1/-1;font-size:10px;min-height:23px}.rb3-anchor-control>button[aria-pressed=true]{color:#ffd052}

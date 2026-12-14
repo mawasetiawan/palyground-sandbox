@@ -1074,3 +1074,20 @@ dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
 
 /* v0.4.50 boundary and screen anchor controls */
 .rb3-boundary-diagram{max-width:220px;align-self:center;width:100%;margin:3px 0}.rb3-anchor-control{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;margin:5px 0;font-size:11px}.rb3-anchor-grid{display:grid;grid-template-columns:repeat(3,24px);gap:2px}.rb3-anchor-grid button{height:23px;min-width:0;padding:0!important;border-radius:4px;background:#212731;color:#c8cfdb;border:1px solid #ffffff20}.rb3-anchor-grid button[aria-pressed=true]{background:#ffd052;color:#1e222a;border-color:#ffd052}.rb3-anchor-control>button{grid-column:1/-1;font-size:10px;min-height:23px}.rb3-anchor-control>button[aria-pressed=true]{color:#ffd052}
+
+
+/* v0.4.52: live top-down minimap HUD */
+#rb3 .rb3-minimap{position:absolute;left:max(12px,env(safe-area-inset-left));top:154px;width:172px;z-index:8;display:flex;flex-direction:column;gap:0;border:1px solid #e8d69b70;border-radius:12px;background:#222831ed;box-shadow:0 4px 16px #0005;overflow:hidden;user-select:none;touch-action:manipulation}
+#rb3 .rb3-minimap[hidden],#rb3 .rb3-minimap[data-rb-layout-hidden=true]{display:none!important}
+#rb3 .rb3-minimap-surface{position:relative;aspect-ratio:1;overflow:hidden;background:#283238;touch-action:none}
+#rb3 .rb3-minimap-surface canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+#rb3 .rb3-minimap-markers{z-index:1}
+#rb3 .rb3-minimap-north,#rb3 .rb3-minimap-scale{position:absolute;z-index:2;color:#fff;text-shadow:0 1px 3px #000,0 0 3px #000;font-size:10px;font-weight:750;pointer-events:none}
+#rb3 .rb3-minimap-north{top:6px;right:7px}
+#rb3 .rb3-minimap-scale{bottom:5px;left:6px;background:#141921aa;padding:2px 4px;border-radius:4px}
+#rb3 .rb3-minimap-status{position:absolute;inset:0;z-index:2;display:grid;place-items:center;color:#fff;font-size:10px;pointer-events:none}
+#rb3 .rb3-minimap-controls{display:flex;align-items:center;justify-content:space-between;height:25px;background:#252a33;color:#c6ced7;font-size:9px;letter-spacing:1px}
+#rb3 .rb3-minimap-controls button{border:0!important;background:#343b46!important;color:#fff!important;min-width:32px;height:25px;line-height:1;padding:0!important;border-radius:0!important;font-size:18px;cursor:pointer}
+#rb3 .rb3-minimap[data-minimap-studio=true] .rb3-minimap-surface{background:linear-gradient(0deg,transparent 44%,#86867b 44% 53%,transparent 53%),linear-gradient(90deg,#596a54 35%,#85867a 35% 43%,#52634e 43% 78%,#7d8075 78% 85%,#596a54 85%)}
+@media(max-width:800px){#rb3 .rb3-minimap{width:126px;top:152px;left:8px}}
+@media(max-height:500px) and (orientation:landscape){#rb3 .rb3-minimap{width:108px;top:92px}}

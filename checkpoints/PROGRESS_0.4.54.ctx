@@ -3,3 +3,6 @@ Base 027f571ceb27ba331afca621d9da1efd6fa8529d. Removed secondary WebGL renderer,
 
 ## r2 — cache and regression
 Cache terrain background color on index revision, stop retrying a failed index/draw until revision changes, normalize fallback road width, include actor minimap visibility in copy/paste settings. Updated old settings fixture for new options and added vector/Canvas2D mock regression fixture. 39 transformed fixture assertions passed, including projection consistency, 10km coordinate quantization, spatial deduplication, resumable index, hidden/rate-limited drawing and legacy settings. Canvas/browser APIs mocked; no live performance measurement. Pending ACC.
+
+## Release ACC — 2026-12-14
+User approved r2. PR #37 merged successfully at 4ced5989c7d3f6e71b7c41e63e9d3fc478a9cb08. Candidate included in main. Initial merge retried after concurrent asset inventory and Alpine-Expedition GLB updates; both retained. Live browser FPS, visual accuracy and Pages deployment remain unverified.

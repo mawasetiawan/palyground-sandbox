@@ -1,3 +1,4 @@
+import {applyBuildingFoundations,foundationSignature} from './building-foundation.mjs?v=0.4.61';
 import {checkedSnapY} from './actor-position-limits.mjs?v=0.4.41';
 import {normalizeTraffic} from './route-traffic-policy.mjs?v=0.4.11';
 import {normalizeRoad} from './road-network.mjs?v=0.3.64';
@@ -64,7 +65,7 @@ export function gradedTerrain(raw,roads,settings){
 }
 
 export function rememberGISTerrain(hash,g,roads=[]){terrains.delete(hash);terrains.set(hash,{gis:g,roads});while(terrains.size>4)terrains.delete(terrains.keys().next().value)}
-export function layoutTerrain(layout){if(layout?.gis)return layout.gis;const d=terrains.get(layout?.gisRef?.hash);if(!d)return null;const old=layoutGradeCache.get(layout);if(old?.source===d&&old.settings===layout.gisSettings)return old.g;const g=gradedTerrain(d.gis,d.roads,layout.gisSettings);layoutGradeCache.set(layout,{source:d,settings:layout.gisSettings,g});return g}
+export function layoutTerrain(layout){if(layout?.gis)return applyBuildingFoundations(layout.gis,layout.actors);const d=terrains.get(layout?.gisRef?.hash);if(!d)return null;const old=layoutGradeCache.get(layout);if(old?.source===d&&old.settings===layout.gisSettings&&old.foundation===foundationSignature(layout.actors))return old.g;const g=applyBuildingFoundations(gradedTerrain(d.gis,d.roads,layout.gisSettings),layout.actors);layoutGradeCache.set(layout,{source:d,settings:layout.gisSettings,foundation:foundationSignature(layout.actors),g});return g}
 export function bindGISTerrain(world,g){if(g)worlds.set(world,g)}
 export function worldTerrain(world){return worlds.get(world)||null}
 // Conservative support plane over proxy footprint. Include DEM grid crossings as well as

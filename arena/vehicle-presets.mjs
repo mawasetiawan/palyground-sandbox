@@ -1,5 +1,5 @@
 import {normalizePossession,VEHICLE_FIELDS,VEHICLE_DYNAMICS_FIELDS} from './possession-config.mjs?v=0.3.97';
-const tuneKeys=[...Object.keys(VEHICLE_FIELDS),...Object.keys(VEHICLE_DYNAMICS_FIELDS),'dynamics','controlMode','assistEnabled','assistRadius','assistWeight','assistPullSpeed','assistResponse','assistSteerRate','assistLookAhead','assistAutoBrake','assistAutoGear','assistCruise','assistCruiseSpeed'];
+const tuneKeys=[...Object.keys(VEHICLE_FIELDS),...Object.keys(VEHICLE_DYNAMICS_FIELDS),'dynamics','controlMode','assistEnabled','assistRadius','assistWeight','assistPullSpeed','assistResponse','assistSteerRate','assistSteerLimit','assistLookAhead','assistAutoBrake','assistAutoGear','assistCruise','assistCruiseSpeed'];
 export const MAX_VEHICLE_PRESETS=12;
 export function vehicleTuning(raw={}){const v=normalizePossession({vehicle:raw}).vehicle;return {...Object.fromEntries(tuneKeys.filter(k=>Object.hasOwn(v,k)).map(k=>[k,v[k]])),controlMode:v.controlMode||'directional'}}
 export const BUILTIN_VEHICLE_PRESETS=Object.freeze([

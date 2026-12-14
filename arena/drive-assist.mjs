@@ -1,4 +1,4 @@
-import {assistSteeringRate} from './possession-config.mjs?v=0.4.29';
+import {assistSteeringRate,assistSteeringLimit} from './possession-config.mjs?v=0.4.29';
 import {worldCollider,sweepMeshSphere} from './mesh-collision.mjs?v=0.3.20';
 import {capturedLayout,routeTrafficPaths,trafficRouteRows,itemDefinition} from './world-config.mjs?v=0.4.21';
 import {cachedGIS} from './world-gis-store.mjs?v=0.4.20';
@@ -9,7 +9,7 @@ import {GEAR_RATIOS,gearNumber} from './vehicle-gears.mjs?v=0.4.14';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d,delta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a)),cache=new WeakMap(),locks=new WeakMap(),rad=Math.PI/180;
 export function assistSettings(v={}){
  const radius=num(v.assistRadius,5,.5,20);
- return {enabled:v.assistEnabled!==false,radius,steerRate:assistSteeringRate(v),lookAhead:Math.max(radius+2,num(v.assistLookAhead,24,4,80)),weight:num(v.assistWeight,.65,0,1),pullSpeed:num(v.assistPullSpeed,3,.1,8),response:num(v.assistResponse,5,.5,15),autoBrake:v.assistAutoBrake!==false,autoGear:v.assistAutoGear!==false,cruise:v.assistCruise===true,cruiseSpeed:num(v.assistCruiseSpeed,8,.5,40)};
+ return {enabled:v.assistEnabled!==false,radius,steerRate:assistSteeringRate(v),steerLimit:assistSteeringLimit(v),lookAhead:Math.max(radius+2,num(v.assistLookAhead,24,4,80)),weight:num(v.assistWeight,.65,0,1),pullSpeed:num(v.assistPullSpeed,3,.1,8),response:num(v.assistResponse,5,.5,15),autoBrake:v.assistAutoBrake!==false,autoGear:v.assistAutoGear!==false,cruise:v.assistCruise===true,cruiseSpeed:num(v.assistCruiseSpeed,8,.5,40)};
 }
 export function buildAssistIndex(lanes){
  const bins=new Map(),size=10,large=[],tracks=new Map();
@@ -95,7 +95,7 @@ export function planAssist(index,p,heading,reverse,input,v,cfg,previous={},dt=.0
  const gain=Math.min(1,(previous.key===target.key?previous.gain||0:0)+dt*cfg.response),blend=cfg.weight*gain;
  const look=clamp((v.wheelbase||2.4)*.7+Math.abs(speed)*.35,1.2,Math.max(1.2,cfg.radius));
  const q=pathPoint(index,target,look,reverse,branch)||target,travelHeading=heading+(reverse?Math.PI:0),error=delta(travelHeading,Math.atan2(q.x-p.x,q.z-p.z)),distance=Math.max(.6,Math.hypot(q.x-p.x,q.z-p.z));
- const steer=clamp(Math.atan((reverse?-1:1)*2*(v.wheelbase||2.4)*Math.sin(error)/distance),-(v.steerAngle||32)*rad,(v.steerAngle||32)*rad);
+ const steer=clamp(Math.atan((reverse?-1:1)*2*(v.wheelbase||2.4)*Math.sin(error)/distance),-assistSteeringLimit(v)*rad,assistSteeringLimit(v)*rad);
  const forecast=forecastAssist(index,target,branch,reverse,v,cfg,speed);
  return {key:target.key,target,branch,gain,steer,blend,speedCap:forecast.speedCap,reason:forecast.reason,reverse};
 }
@@ -142,7 +142,7 @@ export function smartSelection(index,p,heading,reverse,input,v,cfg,state={},dt=.
  }
  // Continue straight onto a connected lane at a segment boundary.
  if(!reverse&&!branch){const tr=index.tracks.get(locked.key);if(tr&&!tr.closed&&tr.length-locked.along<Math.max(1,cfg.radius*.4)){const end=pointOnAssist(index,locked.key,tr.length);let next=null;for(const s of nearby(index,end,2)){if(s.key===locked.key)continue;const q=projection(s,end);if(q.d<1.8&&Math.abs(delta(end.yaw,q.yaw))<.6&&Math.abs(q.y-end.y)<1.2&&(!next||q.d<next.d))next=q}if(next){branch={key:next.key,along:next.along,joinAlong:tr.length,distance:Math.max(0,tr.length-locked.along),turn:delta(end.yaw,next.yaw)}}}}
- const look=clamp((v.wheelbase||2.4)*.8+Math.abs(speed)*.4,1.2,Math.max(1.2,cfg.radius)),q=pathPoint(index,locked,look,reverse,branch)||locked,travelHeading=heading+(reverse?Math.PI:0),error=delta(travelHeading,Math.atan2(q.x-p.x,q.z-p.z)),distance=Math.max(.6,Math.hypot(q.x-p.x,q.z-p.z)),steer=clamp(Math.atan((reverse?-1:1)*2*(v.wheelbase||2.4)*Math.sin(error)/distance),-(v.steerAngle||32)*rad,(v.steerAngle||32)*rad);
+ const look=clamp((v.wheelbase||2.4)*.8+Math.abs(speed)*.4,1.2,Math.max(1.2,cfg.radius)),q=pathPoint(index,locked,look,reverse,branch)||locked,travelHeading=heading+(reverse?Math.PI:0),error=delta(travelHeading,Math.atan2(q.x-p.x,q.z-p.z)),distance=Math.max(.6,Math.hypot(q.x-p.x,q.z-p.z)),steer=clamp(Math.atan((reverse?-1:1)*2*(v.wheelbase||2.4)*Math.sin(error)/distance),-assistSteeringLimit(v)*rad,assistSteeringLimit(v)*rad);
  const forecast=forecastAssist(index,locked,branch,reverse,v,dynamic,speed),traffic=smartTrafficCap(index,locked,branch,reverse,p,Math.abs(speed),v,obstacles,radius,lookAhead,staticProbe),tr=index.tracks.get(locked.key),remain=reverse?locked.along:tr.length-locked.along,terminal=!tr.closed&&!branch?Math.sqrt(2*Math.max(.1,v.brake)*.7*Math.max(0,remain-.6)):max,cap=Math.min(cfg.autoBrake?forecast.speedCap:max,traffic.cap,terminal);
  const blocked=!!queued||!!(candidate&&smartTrafficCap(index,locked,candidate,false,p,Math.abs(speed),v,obstacles,radius,lookAhead,staticProbe).blocked),queueCap=queued&&!queued.laneChange?Math.sqrt(2*Math.max(.1,v.brake)*.7*Math.max(0,queued.joinAlong-locked.along-1)):max;
  return {key:locked.key,target:locked,branch,queued,side,held,pending:held>=.12?candidate:null,left,right,blocked,steer,blend:1,gain:1,speedCap:Math.min(cap,queueCap),reason:queued?'waiting':traffic.cap<max?'traffic':terminal<max?'end':forecast.reason,reverse,lookAhead}

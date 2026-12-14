@@ -111,7 +111,7 @@ export function applyDriveAssist(w,o,d,inp,dt,actions={}){
  const plan=planAssist(indexFor(capturedLayout(w)),p,heading,reverse,inp,v,cfg,previous,dt,o.driveSpeed||0);
  if(!plan){if(!reverse)locks.delete(o);return inp}
  locks.set(o,{key:plan.key,gain:plan.gain,branch:plan.branch});o.assistActive=true;
- const max=reverse?v.reverseSpeed:v.maxSpeed,cap=cfg.autoBrake?max+(plan.speedCap-max)*plan.blend:max;
+ const max=reverse?v.reverseSpeed:v.maxSpeed,cap=cfg.autoBrake?max+(plan.speedCap-max)*plan.gain:max;
  if(cfg.autoGear&&cfg.autoBrake&&!reverse&&!actions.gearUp&&!actions.gearDown&&plan.reason&&Number.isFinite(o.gear)&&cap<max*.98){
   let allowed=GEAR_RATIOS.findIndex(r=>r*max>=cap*.98)+1;if(!allowed)allowed=5;
   o.gear=Math.min(gearNumber(o),allowed);

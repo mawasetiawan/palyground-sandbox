@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {gisRoadProfile,gisSettings,storedGISSettings,moveRoadLayer} from '../gis-surface-policy.mjs';
+import {buildRoadNetwork} from '../road-network.mjs';
+const rows=[{id:'small',points:[[-10,0,0],[10,0,0]],road:{enabled:true,width:2,mark:'none'}},{id:'large',points:[[0,0,-10],[0,0,10]],road:{enabled:true,width:10,mark:'dashed'}}];
+const build=settings=>buildRoadNetwork(rows.map(r=>({...r,road:gisRoadProfile(r.road,settings)})),{terrain:true});
+const area=v=>{let sum=0;for(let i=0;i<v.length;i+=3){const [a,b,c]=v.slice(i,i+3);sum+=Math.abs((b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]))/2}return sum};
+assert.deepEqual(build({}).map(r=>[r.id,area(r.vertices)]),[['large',200],['small',20]]);
+assert.deepEqual(build({roadLayerOrder:['village','road','main','highway']}).map(r=>[r.id,area(r.vertices)]),[['small',40],['large',180]]);
+const settings=gisSettings({roadStyles:{village:{widthMode:'fixed',width:7,texture:'assets/soil.png',traffic:{vehicleEnabled:false}}}});
+const profile=gisRoadProfile(rows[0].road,settings);
+assert.equal(profile.width,7);assert.equal(profile.layerKey,'village');assert.equal(profile.texture,'assets/soil.png');
+assert.equal(gisSettings(JSON.parse(JSON.stringify(settings))).roadStyles.village.traffic.vehicleEnabled,false);
+assert.equal(Object.hasOwn(storedGISSettings({roads:false}),'roadLayerOrder'),false);
+assert.deepEqual(moveRoadLayer(['highway','main','road','village'],'road',-1),['highway','road','main','village']);
+console.log('GIS road layer regression passed');

@@ -152,3 +152,19 @@ export function groundHeightBelow(collider,x,z,from){
 const worlds=new WeakMap();
 export function bindWorldCollider(world,collider,actors=0){if(collider?.count){worlds.set(world,collider);world.collision={triangles:collider.count,actors}}return world}
 export function worldCollider(world){return worlds.get(world)||null}
+
+// Query real supporting triangles around the reference floor, not the highest world surface.
+// The reference height distinguishes stacked floors. No arbitrary vertical snap.
+export function walkSurfaceCandidates(collider,x,z,reference,r,h,floorEnabled=true,{up=.5,down=.65}={}){
+ if(![x,z,reference,r,h].every(Number.isFinite))return [];
+ r=Math.min(r,h/2);const ys=[],lo=reference-down,hi=reference+up,add=y=>{if(Number.isFinite(y)&&y>=lo-.002&&y<=hi+.002&&!ys.some(v=>Math.abs(v-y)<.008))ys.push(y)};
+ if(floorEnabled)add(0);
+ if(collider)for(const t of collider.query({min:[x,lo-r,z],max:[x,hi+r,z]})){
+ const n=t.normal,a=t.v[0];if(Math.abs(n[1])<.55)continue;const y=a[1]-(n[0]*(x-a[0])+n[2]*(z-a[2]))/n[1],p=[x,y,z];if(len2(sub(p,pointTriangle(p,...t.v)))<1e-6)add(y)}
+ const out=[];for(const y of ys.sort((a,b)=>Math.abs(a-reference)-Math.abs(b-reference))){
+ let q={x,y:y+.002,z};if(!collider){if(floorEnabled&&Math.abs(y)<.001)out.push({x,y:0,z});continue}
+ // Resolve only upward walkable contact, never a wall or ceiling.
+ let ok=true;for(let i=0;i<6;i++){const hit=contacts(collider,q,r,h,q).filter(c=>c.depth>.003);if(!hit.length)break;if(hit.some(c=>c.normal[1]<=.55)){ok=false;break}q.y+=Math.max(...hit.map(c=>(c.depth+SKIN)/c.normal[1]));if(q.y>hi+.02){ok=false;break}}
+ if(!ok||capsuleOverlap(collider,q,r,h))continue;const support=floorEnabled&&q.y<=.012||contacts(collider,{...q,y:q.y-.035},r,h,q).some(c=>c.normal[1]>.55);if(support&&q.y>=lo-.02&&q.y<=hi+.02)out.push(q)
+ }return out.sort((a,b)=>Math.abs(a.y-reference)-Math.abs(b.y-reference))
+}

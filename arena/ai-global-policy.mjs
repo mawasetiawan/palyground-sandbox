@@ -1,3 +1,4 @@
+import {REACTIVE_AI_FIELDS} from './reactive-ai-policy.mjs?v=0.4.59';
 // Per-map optional global overrides. Disabled groups never alter authored profiles.
 export const AI_GLOBAL_GROUPS=[
  {key:'push',title:'Navigation Push',fields:[
@@ -8,6 +9,8 @@ export const AI_GLOBAL_GROUPS=[
  ['courage','Courage / attack confidence',.5,0,1,.05],['throwRange','Throw range (m)',6,2,12,.5],['retaliationRadius','NPC retaliation radius (m)',8,2,25,.5],['retaliationTimeout','NPC retaliation timeout (s)',12,2,30,.5]]},
  {key:'vehicle',title:'Vehicle Behavior',fields:[
  ['vehicleDrive','Allow NPC / AI drivers',true],['vehicleChance','Driver preference',.7,0,1,.05],['vehicleSearch','Vehicle search radius (m)',12,2,40,.5],['vehicleSeconds','Maximum drive time (s)',60,5,300,5]]},
+ {key:'reactive',title:'Reactive AI & LOD',fields:REACTIVE_AI_FIELDS.filter(([k])=>!k.startsWith('mumble'))},
+ {key:'mumble',title:'Mumble Chat',fields:REACTIVE_AI_FIELDS.filter(([k])=>k.startsWith('mumble'))},
  {key:'respawn',title:'Respawn',fields:[['respawnEnabled','Allow NPC / AI respawn',true]]}
 ];
 export function normalizeGlobalAI(raw){if(typeof raw==='string')try{raw=JSON.parse(raw)}catch{raw={}}const out={};for(const g of AI_GLOBAL_GROUPS){const src=raw?.[g.key]||{},group={override:src.override===true};for(const [k,,d,min,max] of g.fields){const v=src[k];group[k]=typeof d==='boolean'?typeof v==='boolean'?v:d:Array.isArray(min)?min.includes(v)?v:d:typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):d}out[g.key]=group}return out}

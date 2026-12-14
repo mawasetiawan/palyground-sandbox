@@ -4,7 +4,7 @@ import {routeTrack,projectTrack,routeSteering,normalizeTraffic,trafficDriverAllo
 import {localPoint,scaledVehiclePossession} from './possession-config.mjs?v=0.3.92';
 import {vehicleCenter} from './vehicle-pivot.mjs?v=0.4.06';
 const memory=new WeakMap(),cache=new WeakMap(),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-function routes(layout){if(!layout)return [];let r=cache.get(layout);if(!r){r=trafficRouteRows(layout).filter(a=>a.type==='route'&&(!a.id.startsWith('gisroad_')||a.road?.mark!=='none')).flatMap(a=>routeTrafficPaths(a).vehicleLanes.map(l=>({id:a.id,lane:l.id,track:routeTrack(l.points,a.closed),speed:normalizeTraffic(a.traffic,a.road).vehicleSpeed}))).filter(a=>a.track.length>1);cache.set(layout,r)}return r}
+function routes(layout){if(!layout)return [];const rows=trafficRouteRows(layout);let r=cache.get(layout);if(!r||r.source!==rows){r=rows.filter(a=>a.type==='route'&&a.traffic?.vehicleEnabled!==false).flatMap(a=>routeTrafficPaths(a).vehicleLanes.map(l=>({id:a.id,lane:l.id,track:routeTrack(l.points,a.closed),speed:normalizeTraffic(a.traffic,a.road).vehicleSpeed}))).filter(a=>a.track.length>1);r.source=rows;cache.set(layout,r)}return r}
 function nearestRoute(layout,p,profile,routeId='',laneId=''){return chooseTrafficLane(routes(layout),p,profile,routeId,laneId)}
 export function resetVehicleAI(p){memory.delete(p)}
 export function vehicleAIInput(w,id,p,c,profile,base,now,probe){if(profile.vehicleDrive===false&&!p.possession)return null;let s=memory.get(p);if(!s){s={next:0,wasMounted:false,route:null,progress:null,started:0,lastProgress:0,lastAt:now,decisions:new Map()};memory.set(p,s)}

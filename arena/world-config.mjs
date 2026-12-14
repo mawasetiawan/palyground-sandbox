@@ -3,7 +3,7 @@ import {gisRouteRow} from './gis-surface-policy.mjs?v=0.4.27';
 import {normalizeJunctions} from './road-junctions.mjs?v=0.4.21';
 import {gisSettings,layoutTerrain,terrainSupport} from './gis-surface-policy.mjs?v=0.4.20';
 import {normalizeGISRef} from './world-gis-dataset.mjs?v=0.4.17';
-import {normalizeGIS} from './world-gis.mjs?v=0.4.16';
+import {heightAt,normalizeGIS} from './world-gis.mjs?v=0.4.16';
 import {normalizeVehiclePresets} from './vehicle-presets.mjs?v=0.3.97';
 import {normalizePossession} from './possession-config.mjs?v=0.3.92';
 import {normalizeAreaConfig} from './area-lots.mjs?v=0.3.66';
@@ -99,7 +99,7 @@ export function capturedLayout(world){
 export function worldFloorEnabled(world){return capturedLayout(world)?.floorEnabled!==false}
 const effectiveCache=new WeakMap();
 export function itemDefinition(world,o,c={}){
- const layout=capturedLayout(world);if(layout&&o?.actorId){let map=effectiveCache.get(layout);if(!map){map=new Map();for(const a of runtimeItemActors(layout,c))map.set(a.id,effectiveItemDefinition(layout,a,c));effectiveCache.set(layout,map)}const d=map.get(o.actorId);if(d)return d}
+ const layout=capturedLayout(world);if(layout&&o?.actorId){let map=effectiveCache.get(layout);const dataset=cachedGIS(layout.gisRef);if(!map||map.dataset!==dataset){map=new Map();for(const a of runtimeItemActors(layout,c))map.set(a.id,effectiveItemDefinition(layout,a,c));map.dataset=dataset;effectiveCache.set(layout,map)}const d=map.get(o.actorId);if(d)return d}
  const custom=o?.defId&&layout?.definitions.find(d=>d.id===o.defId);return custom||itemDefaults(o?.kind||'light',c)
 }
 export function itemActor(world,id){const layout=capturedLayout(world);if(!layout)return null;let rows=runtimeRowsCache.get(layout);const dataset=cachedGIS(layout.gisRef);if(!rows||rows.dataset!==dataset){rows=runtimeItemActors(layout);rows.dataset=dataset;runtimeRowsCache.set(layout,rows)}return rows.find(a=>a.id===id)||null}
@@ -123,7 +123,7 @@ export function routeSamples(row,world=false){const pts=row.points||[],n=pts.len
 const runtimeRowsCache=new WeakMap();
 const gisRouteCache=new WeakMap();
 export function trafficRouteRows(layout){if(!layout)return [];const dataset=cachedGIS(layout.gisRef),old=gisRouteCache.get(layout);if(old&&old.dataset===dataset&&old.settings===layout.gisSettings)return old.rows;const rows=[...layout.actors.filter(r=>r.type==='route'),...(dataset?.roads||[]).map(r=>gisRouteRow(r,dataset.gis,layout.gisSettings))];gisRouteCache.set(layout,{dataset,settings:layout.gisSettings,rows});return rows}
-export function routeTrafficPaths(row){return trafficPaths(routeSamples(row,true),row.closed,row.traffic,row.road)}
+export function routeTrafficPaths(row){const paths=trafficPaths(routeSamples(row,true),row.closed,row.traffic,row.road);if(row.gisTerrain){const drape=points=>points.map(([x,y,z])=>[x,heightAt(row.gisTerrain,x,z),z]);paths.vehicle=drape(paths.vehicle);paths.vehicleLanes=paths.vehicleLanes.map(l=>({...l,points:drape(l.points)}));paths.pedestrian=paths.pedestrian.map(drape)}return paths}
 export function vehicleSpawnSources(layout,c={}){const rows=[];for(const a of layout?.actors||[]){const d=effectiveItemDefinition(layout,a,c);if(d?.kind==='constraint'&&d.possession?.preset==='vehicle')rows.push({key:'actor:'+a.id,name:a.name+' (instance)',row:a,def:d})}for(const d of layout?.definitions||[])if(d.kind==='constraint'&&d.possession?.preset==='vehicle')rows.push({key:'def:'+d.id,name:d.name+' (definition)',row:null,def:d});return rows}
 export function runtimeItemActors(layout,c={}){if(!layout)return [];const rows=layout.actors.filter(a=>a.type==='item'),used=new Set(layout.actors.map(a=>a.id)),sources=vehicleSpawnSources(layout,c),plans=[];let total=0;
  for(const r of trafficRouteRows(layout)){const t=r.traffic,s=t?.spawn;if(r.type!=='route'||!s?.enabled||t?.vehicleEnabled===false)continue;const source=sources.find(x=>x.key===s.source);if(!source)continue;const scale=source.row?.scale||[1,1,1],radius=source.def.possession.radius*Math.max(scale[0],scale[2]),gap=Math.max(1.5,radius*2+.5),points=distributedSpawnPoints(routeTrafficPaths(r).vehicleLanes,r.closed,s,gap);plans.push({r,source,scale,radius,points})}

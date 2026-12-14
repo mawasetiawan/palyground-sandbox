@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {exitMomentum,exitImpact,brakeResidual} from '../vehicle-exit-policy.mjs';
+import {queueVehicleExitHit,drainVehiclePawnHits,vehicleKnockback} from '../vehicle-pawn-hit.mjs';
+assert.equal(exitImpact({x:0,z:.5}),null);
+assert.deepEqual(exitMomentum({vx:3,vz:-4,angle:0,driveSpeed:12}),{x:3,z:-4,speed:5});
+assert.equal(exitImpact({x:0,z:12}).damage,22);
+assert.equal(exitImpact({x:0,z:-4}).damage,6);
+assert.equal(exitImpact({x:0,z:-4}).z,-1);
+assert.equal(exitImpact({x:0,z:100}).damage,40);
+let v=10;for(let i=0;i<20;i++){const next=brakeResidual(0,v,10,.05);assert.ok(next.speed<=v);v=next.z}assert.ok(v<1e-6);
+const p={hp:100,grounded:true},w={phase:'playing',players:{p},reaction:{ms:400,rate:1}};
+assert.equal(queueVehicleExitHit(w,'p',0,-10),true);
+assert.equal(drainVehiclePawnHits(w,1000,(actor,h)=>{assert.equal(h.driver,null);actor.hp-=h.s.damage}),1);
+assert.equal(p.hp,82);assert.equal(p.action,'hit_reaction');assert.ok(p.vy>0);assert.equal(p.grounded,false);
+assert.ok(vehicleKnockback(p,1050,.05).z<0);
+assert.equal(drainVehiclePawnHits(w,1050),0);
+console.log('Vehicle exit momentum and hit reaction fixtures passed');

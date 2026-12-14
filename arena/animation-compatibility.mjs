@@ -16,14 +16,17 @@ export function nativeClipCompatible(root,clip,parseTrack){
  })
 }
 export function compatibleNativeClips(root,clips,parseTrack){return (clips||[]).filter(c=>nativeClipCompatible(root,c,parseTrack))}
-export function rigClipCompatible(source,target,clip,parseTrack){
- if(!source||!target||!clip?.tracks?.length)return false;const src=index(source),dst=index(target,true);let matched=0;
- for(const t of clip.tracks){const p=parse(t,parseTrack);if(!p)return false;const name=p.objectName==='bones'?p.objectIndex:p.nodeName,key=retargetBoneKey(name),s=find(src,name,true);
- // Runtime retargeter only consumes rotation and pelvis translation; other animated properties are not retargeted.
- if(p.propertyName!=='quaternion'&&!(p.propertyName==='position'&&key==='hips'))continue;
- if(!s||s.isMesh||!find(dst,name,true))return false;
- if(t.getValueSize?.()!==(p.propertyName==='quaternion'?4:3))return false;
- matched++
- }
- return matched>0
+// Validate all TRS targets, even channels intentionally not played by humanoid retarget.
+const boneTransforms=new Set(['quaternion','position','scale']);
+export function rigTrackBindings(source,target,clip,parseTrack){
+ if(!source||!target||!clip?.tracks?.length)return null;const src=index(source),dst=index(target,true),bindings=new Map(),used=new Map();let playable=0;
+ for(const t of clip.tracks){const p=parse(t,parseTrack);if(!p||!boneTransforms.has(p.propertyName)||p.propertyIndex!=null||(p.objectName&&p.objectName!=='bones'))return null;
+ const name=p.objectName==='bones'?p.objectIndex:p.nodeName,s=find(src,name),d=find(dst,name,true),size=p.propertyName==='quaternion'?4:3;
+ if(!name||!s||s.isMesh||!d||!d.isBone||t.getValueSize?.()!==size)return null;
+ if(used.has(d)&&used.get(d)!==s)return null;used.set(d,s);
+ if(p.propertyName==='quaternion'||p.propertyName==='position'&&retargetBoneKey(name)==='hips')playable++;
+ bindings.set(t,{source:s,target:d,property:p.propertyName})
+ }return playable?bindings:null
 }
+export function rigClipCompatible(source,target,clip,parseTrack){return !!rigTrackBindings(source,target,clip,parseTrack)}
+export function compatibleActorNativeClips(root,clips,parseTrack){const bones=index(root,true);return compatibleNativeClips(root,clips,parseTrack).filter(c=>c.tracks.some(t=>{const p=parse(t,parseTrack);return !!p&&boneTransforms.has(p.propertyName)&&!!find(bones,p.objectName==='bones'?p.objectIndex:p.nodeName)}))}

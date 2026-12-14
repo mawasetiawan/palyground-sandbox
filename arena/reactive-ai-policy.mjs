@@ -40,7 +40,7 @@ const roll=(chance,salt)=>chance>=1||chance>0&&randomFor(salt)<chance;
 const salt=(w,id,event,now)=>(w.epoch||0)+'|'+id+'|'+event+'|'+now;
 export function sayAIBubble(p,text,now,ms=2500,priority=2){if(!p?.aiSource||p.hp<=0||!text||p.aiBubble?.[1]>now&&p.aiBubble[2]>priority)return false;p.aiBubble=[text,now+ms,priority];return true}
 export function aiBubbleText(p,now){return p?.hp>0&&p.aiBubble?.[1]>now?p.aiBubble[0]:''}
-export function stepMumble(w,id,p,profile,now){const s=state(p);if(!s.near||p.hp<=0||p.possession||!['roam','patrol','follow_road','follow_route','idle','interact'].includes(p.aiState))return false;
+export function stepMumble(w,id,p,profile,now){const s=state(p);if(!s.near||p.hp<=0||p.possession||p.action==='hit_reaction'&&now<p.actionUntil||!['roam','patrol','follow_road','follow_route','idle','interact'].includes(p.aiState))return false;
  const interval=(profile.mumbleInterval??12)*1000;if(s.nextMumble==null){s.nextMumble=now+interval*(.5+randomFor(salt(w,id,'initial',now)));return false}if(now<s.nextMumble)return false;
  s.nextMumble=now+interval*(.75+.5*randomFor(salt(w,id,'interval',now)));const lines=profile.mumbleTexts??DEFAULT_MUMBLES;if(!lines.length||aiBubbleText(p,now)||!roll(profile.mumbleChance??.45,salt(w,id,'mumble',now)))return false;
  let i=Math.floor(randomFor(salt(w,id,'text',now))*lines.length);if(lines.length>1&&i===s.lastMumble)i=(i+1)%lines.length;s.lastMumble=i;return sayAIBubble(p,lines[i],now,(profile.mumbleDuration??3)*1000,1)}

@@ -187,6 +187,24 @@
       "event": "hit_reaction"
     },
     {
+      "id": "hit_damage",
+      "label": "Hit Damage",
+      "mode": "once",
+      "event": "hit_damage"
+    },
+    {
+      "id": "hit_crouch",
+      "label": "Hit Crouch",
+      "mode": "once",
+      "event": "hit_crouch"
+    },
+    {
+      "id": "hit_fall",
+      "label": "Hit Fall",
+      "mode": "once",
+      "event": "hit_fall"
+    },
+    {
       "id": "fly_idle",
       "label": "Fly Idle",
       "mode": "loop",

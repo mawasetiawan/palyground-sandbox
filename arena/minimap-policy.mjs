@@ -1,5 +1,5 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d;
-export function minimapSettings(raw={}){raw=raw||{};return {span:num(raw.span,100,12,400),fps:Math.round(num(raw.fps,8,2,15)),heading:raw.heading==='player'?'player':'north',actors:raw.actors!==false,vehicles:raw.vehicles!==false,textures:raw.textures!==false}}
+export function minimapSettings(raw={}){raw=raw||{};return {span:num(raw.span,100,12,400),fps:Math.round(num(raw.fps,8,2,15)),heading:raw.heading==='player'?'player':'north',actors:raw.actors!==false,vehicles:raw.vehicles!==false,roads:raw.roads!==false,buildings:raw.buildings!==false,props:raw.props!==false}}
 export function minimapSpan(span,size){return clamp(span,Math.min(12,Math.max(1,size)),Math.max(1,Math.min(400,size)))}
 export function minimapZoom(span,dir,size){return minimapSpan(span*Math.pow(1.25,dir),size)}
 // World +Z is character forward at yaw 0; geographic north is -Z.

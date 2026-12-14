@@ -5,18 +5,19 @@ function validId(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{1,48}$/.test(v)}
 export function validateRack(raw){if(raw?.schema!==schema||!Array.isArray(raw.entries)||raw.entries.length>RACK_LIMIT)throw Error('Invalid object rack; original data preserved.');const seen=new Set();for(const t of raw.entries){if(!validId(t?.id)||seen.has(t.id)||typeof t.name!=='string'||!t.name.trim()||t.name.length>64||typeof t.scope!=='string'||t.entryKind!==undefined&&!['entity','setup'].includes(t.entryKind)||!types.includes(t.actor?.type)||!validId(t.actor.id)||t.actor.type==='item'&&!t.definition)throw Error('Invalid object template; original data preserved.');seen.add(t.id)}return raw}
 export function readRack(storage=localStorage){const text=storage.getItem(RACK_KEY);if(text===null)return {schema,entries:[]};try{return validateRack(JSON.parse(text))}catch(e){throw Error('Object rack cannot be read. Export/recover original storage before editing: '+e.message)}}
 export function writeRack(doc,storage=localStorage){validateRack(doc);const text=JSON.stringify(doc);if(new Blob([text]).size>2*1024*1024)throw Error('Object rack exceeds 2 MiB; no changes saved.');storage.setItem(RACK_KEY,text);return doc}
+export const isBankEntity=t=>t?.origin==='class'||t?.origin!=='world'&&t?.entryKind==='entity'&&t?.actor?.id==='template';
 export function makeTemplate(layout,actor,cfg,scope,id,entryKind='setup'){
  if(!types.includes(actor?.type)||!validId(id))throw Error('Select a valid world actor.');const row=clone(actor);let definition=null;
  if(row.type==='item'){definition=effectiveItemDefinition(layout,actor,cfg);if(!definition)throw Error('Item definition unavailable.');delete row.itemAttributeGroup;delete row.itemOverrides}
  if(row.type==='route'&&row.traffic?.spawn?.source){const [kind,key]=row.traffic.spawn.source.split(':');definition=kind==='actor'?effectiveItemDefinition(layout,layout.actors.find(a=>a.id===key),cfg):layout.definitions.find(d=>d.id===key);if(!definition)throw Error('Route vehicle source unavailable.')}
- return {id,name:String(actor.name||actor.type).slice(0,64),scope:String(scope),entryKind:entryKind==='entity'?'entity':'setup',actor:row,...(definition?{definition:clone(definition)}:{})}
+ return {id,name:String(actor.name||actor.type).slice(0,64),scope:String(scope),origin:'world',entryKind:entryKind==='entity'?'entity':'setup',actor:row,...(definition?{definition:clone(definition)}:{})}
 }
 export function createEntityTemplate({id,name,type,visual='',definition=null,scope='bank'},cfg){
  if(!validId(id)||typeof name!=='string'||!name.trim()||!['scene','item','spawn','npc','enemy','ai_spawner'].includes(type))throw Error('Invalid entity definition');
  if(type==='item'&&!definition)throw Error('Select an item definition');
  const d=type==='item'?normalizeDefinition({...definition,id:'definition'},cfg):null;
  const actor=normalizeActor({id:'template',type,name:name.trim().slice(0,64),defId:d?.id,visual,collision:type==='scene'&&visual?'mesh':'off',position:[0,0,0]},cfg.arena);
- const result={id,name:actor.name,scope:String(scope),entryKind:'entity',actor,...(d?{definition:d}:{})};
+ const result={id,name:actor.name,scope:String(scope),origin:'class',entryKind:'entity',actor,...(d?{definition:d}:{})};
  validateRack({schema,entries:[result]});return result
 }
 const equalDefinition=(a,b)=>{const {id:ai,...aa}=a,{id:bi,...bb}=b;return JSON.stringify(aa)===JSON.stringify(bb)};

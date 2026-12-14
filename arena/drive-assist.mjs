@@ -106,7 +106,7 @@ function indexFor(layout){if(!layout)return null;const gis=cachedGIS(layout.gisR
 // Input assistance is evaluated before driveStep / inertia / swept collision.
 export function applyDriveAssist(w,o,d,inp,dt,actions={}){
  const cfg=assistSettings(d.vehicle),held=cfg.enabled&&inp.driveAssist===true&&inp.vehicleDriving!==false;o.assistHeld=held;o.assistActive=false;
- if(!held||inp.vehicleBrake||o.grounded===false||o.impactLock>0||cfg.weight<=0){locks.delete(o);return inp}
+ if(!held||cfg.weight<=0){locks.delete(o);return inp}if(inp.vehicleBrake||o.grounded===false||o.impactLock>0)return inp;
  const v=d.vehicle,reverse=(o.driveSpeed||0)<-.02||inp.vehicleReverse===true||v.controlMode==='classic'&&(inp.z||0)<-.02,heading=o.angle||0,p=vehicleCenter(o,o.vehiclePivot||[0,0,0]),previous=locks.get(o);
  const plan=planAssist(indexFor(capturedLayout(w)),p,heading,reverse,inp,v,cfg,previous,dt,o.driveSpeed||0);
  if(!plan){if(!reverse)locks.delete(o);return inp}

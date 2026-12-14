@@ -9,3 +9,6 @@ Read USER_SETTINGS_PRESERVATION.ctx before EVERY change, including UI-only work.
 
 ## User communication rule (0.4.03)
 Jawab singkat, review singkat, tidak usah menjelaskan teknis kecuali pengguna meminta. Tetap ungkap blocker, hasil pengujian, keputusan dan keterbatasan secara ringkas.
+
+## Mandatory UI design (0.4.25)
+Read UI_DESIGN_STANDARD.ctx before every UI change. Group related fields, choose controls by semantics, keep navigation/detail attached, and verify context/overflow/keyboard states. No ad-hoc UI or unrelated saved layout changes.

@@ -4,7 +4,7 @@ const clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const transform=['position','rotation','scale'],shape=['points','closed','smooth'];
-const settingKeys={route:['road','traffic','generateArea','smartMaterial'],scene:['visual','collision','smartMaterial'],item:['smartMaterial'],npc:['ai'],enemy:['ai'],ai_spawner:['ai'],spawn:[]};
+const settingKeys={route:['road','traffic','generateArea','smartMaterial','minimapVisible'],scene:['visual','collision','smartMaterial','minimapVisible'],item:['smartMaterial','minimapVisible'],npc:['ai','minimapVisible'],enemy:['ai','minimapVisible'],ai_spawner:['ai','minimapVisible'],spawn:['minimapVisible']};
 export function propertyClass(a,d){if(!a)return '';return a.type==='item'?d?'item:'+d.kind+(d.kind==='constraint'?':'+d.possession?.preset:''):'':a.type==='ai_spawner'?a.type+':'+a.ai?.role:a.type}
 export function classTargets(layout,ids,source,resolve){const key=propertyClass(source,resolve(source));return key?layout.actors.filter(a=>ids.has(a.id)&&propertyClass(a,resolve(a))===key):[]}
 function setPath(row,path,value){const [k,...rest]=path;if(!rest.length){if(value===undefined)delete row[k];else row[k]=clone(value);return}row[k]=Array.isArray(row[k])?row[k].slice():{...row[k]};setPath(row[k],rest,value)}

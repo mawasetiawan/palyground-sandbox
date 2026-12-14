@@ -50,6 +50,35 @@ export function moveMeshCapsule(collider,start,delta,r,h,floorEnabled=true){
  const probe={...p,y:p.y-.008};floor=delta.y<=0&&((floorEnabled&&p.y<=.001)||contacts(collider,probe,r,h,p).some(c=>c.normal[1]>.55));
  return {x:p.x,y:floorEnabled?Math.max(0,p.y):p.y,z:p.z,grounded:floor,ceiling,wall,...(trace?{trace}:{})}
 }
+
+// Follow continuous walkable GIS terrain at fixed X/Z; never follow a jump, ledge or wall.
+export function followPawnTerrain(collider,start,result,delta,r,h,sampleHeight){
+ if(!sampleHeight||result.grounded||result.wall||result.ceiling||delta.y>0)return result;
+ const dx=result.x-start.x,dz=result.z-start.z,travel=Math.hypot(dx,dz);
+ if(travel<.001)return result;
+ const heights=[0,.25,.5,.75,1].map(t=>sampleHeight(start.x+dx*t,start.z+dz*t));
+ if(heights.some(y=>!Number.isFinite(y))||heights[0]-heights[4]<.004)return result;
+ const maxGrade=Math.tan(55*Math.PI/180);
+ if(heights.slice(1).some((y,i)=>Math.abs(y-heights[i])>travel*.25*maxGrade+.005))return result;
+ r=Math.min(r,h/2);
+ const terrainContact=c=>{const y=sampleHeight(c.point[0],c.point[2]);return c.normal[1]>.55&&Number.isFinite(y)&&Math.abs(c.point[1]-y)<=.015};
+ const probe=(base,y)=>contacts(collider,{x:base.x,y,z:base.z},r,h,base);
+ if(!probe(start,start.y-.012).some(terrainContact))return result;
+ const limit=Math.min(.65,travel*maxGrade+.035);
+ let high=result.y;
+ for(let depth=Math.min(.05,limit);depth<=limit+1e-8;depth=Math.min(depth+.05,limit)){
+  let low=result.y-depth;const hits=probe(result,low);
+  if(hits.length){
+   if(!hits.some(terrainContact)||hits.some(c=>!terrainContact(c)))return result;
+   for(let i=0;i<12;i++){const mid=(high+low)*.5;if(probe(result,mid).length)low=mid;else high=mid}
+   if(!probe(result,high-.008).some(terrainContact))return result;
+   return {...result,y:high,grounded:true};
+  }
+  high=low;if(depth>=limit-1e-8)break;
+ }
+ return result;
+}
+
 // Sweep a spherical projectile against the same mesh (projectile radius remains its gameplay setting).
 export function sweepMeshSphere(collider,start,end,r){
  const d=sub(end,start),steps=Math.max(1,Math.ceil(Math.sqrt(len2(d))/Math.max(.01,r*.3)));

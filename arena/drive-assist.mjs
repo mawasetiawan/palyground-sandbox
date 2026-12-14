@@ -1,3 +1,4 @@
+import {assistSteeringRate} from './possession-config.mjs?v=0.4.29';
 import {worldCollider,sweepMeshSphere} from './mesh-collision.mjs?v=0.3.20';
 import {capturedLayout,routeTrafficPaths,trafficRouteRows,itemDefinition} from './world-config.mjs?v=0.4.21';
 import {cachedGIS} from './world-gis-store.mjs?v=0.4.20';
@@ -8,7 +9,7 @@ import {GEAR_RATIOS,gearNumber} from './vehicle-gears.mjs?v=0.4.14';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d,delta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a)),cache=new WeakMap(),locks=new WeakMap(),rad=Math.PI/180;
 export function assistSettings(v={}){
  const radius=num(v.assistRadius,5,.5,20);
- return {enabled:v.assistEnabled!==false,radius,lookAhead:Math.max(radius+2,num(v.assistLookAhead,24,4,80)),weight:num(v.assistWeight,.65,0,1),pullSpeed:num(v.assistPullSpeed,3,.1,8),response:num(v.assistResponse,5,.5,15),autoBrake:v.assistAutoBrake!==false,autoGear:v.assistAutoGear!==false,cruise:v.assistCruise===true,cruiseSpeed:num(v.assistCruiseSpeed,8,.5,40)};
+ return {enabled:v.assistEnabled!==false,radius,steerRate:assistSteeringRate(v),lookAhead:Math.max(radius+2,num(v.assistLookAhead,24,4,80)),weight:num(v.assistWeight,.65,0,1),pullSpeed:num(v.assistPullSpeed,3,.1,8),response:num(v.assistResponse,5,.5,15),autoBrake:v.assistAutoBrake!==false,autoGear:v.assistAutoGear!==false,cruise:v.assistCruise===true,cruiseSpeed:num(v.assistCruiseSpeed,8,.5,40)};
 }
 export function buildAssistIndex(lanes){
  const bins=new Map(),size=10,large=[],tracks=new Map();

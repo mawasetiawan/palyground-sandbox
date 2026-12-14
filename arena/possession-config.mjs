@@ -26,7 +26,7 @@ export function normalizePossession(raw={}){
  for(const [key,fields] of [['vehicle',VEHICLE_FIELDS],['mounted',MOUNT_FIELDS]]){const src=v[key]||{},vals={};for(const [k,[d,a,b]] of Object.entries(fields))vals[k]=num(src[k],d,a,b);out[key]=vals}
  const slots={};for(const phase of POSSESSION_PHASES){const s=v.animations?.[phase];slots[phase]=typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)?s:preset+'_'+phase}out.animations=slots;const profiles=normalizeActorClipProfiles(v.actorClipProfiles);if(profiles.length)out.actorClipProfiles=profiles;
  out.wheels={};for(const [id,role] of Object.entries(v.wheels||{}).slice(0,64))if(/^[\d.]+:[\da-f]+$/.test(id)&&WHEEL_ROLES.includes(role))out.wheels[id]=role;
- for(const [k,[def,lo,hi]] of Object.entries(VEHICLE_DYNAMICS_FIELDS))out.vehicle[k]=num(v.vehicle?.[k],def,lo,hi);out.vehicle.dynamics=v.vehicle?.dynamics!==false;for(const k of ['assistEnabled','assistAutoBrake','assistAutoGear','assistCruise'])if(typeof v.vehicle?.[k]==='boolean')out.vehicle[k]=v.vehicle[k];for(const [k,d,lo,hi] of [['assistRadius',5,.5,20],['assistWeight',.65,0,1],['assistPullSpeed',3,.1,8],['assistResponse',5,.5,15],['assistLookAhead',24,4,80],['assistCruiseSpeed',8,.5,40]])if(typeof v.vehicle?.[k]==='number')out.vehicle[k]=num(v.vehicle[k],d,lo,hi);if(v.vehicle?.actorHit&&typeof v.vehicle.actorHit==='object')out.vehicle.actorHit=normalizeActorHit(v.vehicle.actorHit);
+ for(const [k,[def,lo,hi]] of Object.entries(VEHICLE_DYNAMICS_FIELDS))out.vehicle[k]=num(v.vehicle?.[k],def,lo,hi);out.vehicle.dynamics=v.vehicle?.dynamics!==false;for(const k of ['assistEnabled','assistAutoBrake','assistAutoGear','assistCruise'])if(typeof v.vehicle?.[k]==='boolean')out.vehicle[k]=v.vehicle[k];for(const [k,d,lo,hi] of [['assistRadius',5,.5,20],['assistWeight',.65,0,1],['assistPullSpeed',3,.1,8],['assistResponse',5,.5,15],['assistSteerRate',100,5,360],['assistLookAhead',24,4,80],['assistCruiseSpeed',8,.5,40]])if(typeof v.vehicle?.[k]==='number')out.vehicle[k]=num(v.vehicle[k],d,lo,hi);if(v.vehicle?.actorHit&&typeof v.vehicle.actorHit==='object')out.vehicle.actorHit=normalizeActorHit(v.vehicle.actorHit);
  if(['directional','classic'].includes(v.vehicle?.controlMode))out.vehicle.controlMode=v.vehicle.controlMode;if(['legacy','box','circle','convex','exact'].includes(v.proxy))out.proxy=v.proxy;out.spinSign=v.spinSign===-1?-1:1;if(v.boneRig)out.boneRig=normalizeBoneRig(v.boneRig);if(Array.isArray(v.vehicleFX))out.vehicleFX=normalizeVehicleFX(v.vehicleFX);if(v.vehicleClips)out.vehicleClips=normalizeVehicleClips(v.vehicleClips);out.mountClips={idle:typeof v.mountClips?.idle==='string'?v.mountClips.idle.slice(0,120):'',move:typeof v.mountClips?.move==='string'?v.mountClips.move.slice(0,120):''};return out
 }
 export function localPoint(o,row,point){
@@ -47,12 +47,14 @@ export function vehicleSpeedStep(old,target,v,dt,braking=false){
  const nextGap=remaining*Math.exp(-rate*rest/zone);
  return nextGap<.0001?target:target-direction*nextGap
 }
+// Independent Smart Mode steering slew rate; legacy vehicles inherit their manual rate until edited.
+export function assistSteeringRate(v){return num(v.assistSteerRate,num(v.steerRate,100,5,360),5,360)}
 export function driveStep(o,d,input,dt){
  const a=o.angle||0,blend=clamp(Number(input.assistBlend)||0,0,1),assistSteer=Number(input.assistSteer)||0,cap=Number.isFinite(input.assistSpeedCap)?Math.max(0,input.assistSpeedCap):Infinity,limitTarget=t=>Math.sign(t)*Math.min(Math.abs(t),cap),stepSpeed=(old,target,v)=>input.assistBrake===true&&Math.abs(old)>cap&&old*target>=0&&!input.vehicleBrake?approachValue(old,Math.sign(old)*Math.min(Math.abs(target),cap),v.brake*dt):vehicleSpeedStep(old,limitTarget(target),v,dt,input.vehicleBrake===true);
  if(d.preset==='vehicle'&&d.vehicle.controlMode!=='classic'&&input.vehicleReverse!==true){
   const v=d.vehicle,x=Number(input.x)||0,z=Number(input.z)||0,mag=Math.min(1,Math.hypot(x,z)),heading=Math.atan2(x,z),error=mag>.02?angleDelta(a,heading):0,old=o.driveSpeed||0;
   // Camera-relative movement intent, with a bounded yaw response at rest.
-  const rate=v.steerRate*Math.PI/180,limit=v.steerAngle*Math.PI/180,steer=approachValue(o.steer||0,clamp(clamp(error,-limit,limit)*(1-blend)+assistSteer*blend,-limit,limit),rate*dt);
+  const rate=(blend>0?v.steerRate*(1-blend)+assistSteeringRate(v)*blend:v.steerRate)*Math.PI/180,limit=v.steerAngle*Math.PI/180,steer=approachValue(o.steer||0,clamp(clamp(error,-limit,limit)*(1-blend)+assistSteer*blend,-limit,limit),rate*dt);
   const maxYaw=Math.min(rate,Math.max(rate*.35,Math.abs(old)/v.wheelbase*Math.tan(limit)));
   const playerYaw=clamp(error,-maxYaw*dt,maxYaw*dt),assistYaw=clamp(Math.max(0,old)/v.wheelbase*Math.tan(steer)*dt,-maxYaw*dt,maxYaw*dt),turn=playerYaw*(1-blend)+assistYaw*blend,angle=angleDelta(0,a+turn),remaining=Math.abs(angleDelta(angle,heading));
   const target=mag>.02?gearTarget(o,mag*v.maxSpeed,v.maxSpeed):0,aligned=old>.1||remaining<Math.PI/2;const speed=stepSpeed(old,aligned?target:0,v);
@@ -61,7 +63,7 @@ export function driveStep(o,d,input,dt){
  if(d.preset==='vehicle'){
   const v=d.vehicle,throttle=input.vehicleReverse===true?-1:clamp(input.z||0,-1,1),steering=-clamp(input.x||0,-1,1),target=throttle>=0?gearTarget(o,throttle*v.maxSpeed,v.maxSpeed):throttle*v.reverseSpeed,old=o.driveSpeed||0;
   // +Z is vehicle forward; driver's right is local -X in the right-handed world.
-  const speed=stepSpeed(old,target,v),limit=v.steerAngle*Math.PI/180,steer=approachValue(o.steer||0,clamp(steering*limit*(1-blend)+assistSteer*blend,-limit,limit),v.steerRate*Math.PI/180*dt),delta=speed/v.wheelbase*Math.tan(steer)*dt,angle=angleDelta(0,a+delta);
+  const speed=stepSpeed(old,target,v),limit=v.steerAngle*Math.PI/180,steer=approachValue(o.steer||0,clamp(steering*limit*(1-blend)+assistSteer*blend,-limit,limit),(blend>0?v.steerRate*(1-blend)+assistSteeringRate(v)*blend:v.steerRate)*Math.PI/180*dt),delta=speed/v.wheelbase*Math.tan(steer)*dt,angle=angleDelta(0,a+delta);
   return {angle,driveSpeed:speed,steer,dx:Math.sin(a+delta*.5)*speed*dt,dz:Math.cos(a+delta*.5)*speed*dt}
  }
  const v=d.mounted,x=input.x||0,z=input.z||0,mag=Math.min(1,Math.hypot(x,z)),speed=approachValue(o.driveSpeed||0,mag*(input.walk?v.walkSpeed:v.maxSpeed),v.acceleration*dt),target=mag>.02?Math.atan2(x,z):a,angle=a+clamp(angleDelta(a,target),-v.turnRate*Math.PI/180*dt,v.turnRate*Math.PI/180*dt);

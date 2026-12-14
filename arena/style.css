@@ -979,3 +979,14 @@ dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
 .rb3-possession-animation-pane[hidden]{display:none!important}
 .rb3-possession-animation-pane h4{margin:0 0 5px}
 .rb3-possession-animation-pane .rb3-status{overflow-wrap:anywhere;margin:4px 0 8px}
+
+/* 0.4.21 loading layout: positioned elements relative to shell, recovery always visible. */
+ .rb3-loading-shell [data-loading-positioned=true]{text-shadow:0 2px 12px #0007}
+.rb3-loading-custom-layout .rb3-loading-info{z-index:3}
+.rb3-loading-custom-layout .rb3-loading-recovery{position:absolute;left:5%;bottom:4%;max-width:90%;z-index:20}
+.rb3-loading-layout-panel[hidden]{display:none}
+.rb3-loading-layout-panel{display:grid;gap:7px;border-bottom:1px solid #ffffff25;padding-bottom:10px;margin-bottom:10px}
+.rb3-loading-layout-edit [data-loading-element]:not([data-loading-element=art]):not([data-loading-element=shade]){cursor:move;touch-action:none}
+.rb3-loading-layout-edit [data-loading-element].selected{outline:1px dashed #ffc565;outline-offset:3px}
+.rb3-loading-preview[data-aspect=landscape]{aspect-ratio:844/390}
+.rb3-loading-preview-bar [aria-pressed=true]{border-color:#e3ba67;color:#ffdb88}

@@ -1,3 +1,4 @@
+import {detectJunctions,junctionRadius,junctionExtent} from './road-junctions.mjs?v=0.4.21';
 import {gisSettings,smoothGISRoad} from './gis-surface-policy.mjs?v=0.4.20';
 import {bounds,clipPath,polygonTriangles,heightAt} from './world-gis.mjs?v=0.4.17';
 export const GIS_MAX_BYTES=4*1024*1024;
@@ -20,11 +21,11 @@ export function normalizeDataset(raw){
  return {schema:'roundbox.gis/2',attribution:'© OpenStreetMap contributors (ODbL); Mapzen/AWS Terrain Tiles',license:'https://www.openstreetmap.org/copyright',gis:{version:1,lat:g.lat,lon:g.lon,size:g.size,n:g.n,base:g.base,heights:g.heights.slice(),buildings},roads:rows}
 }
 export function captureDataset(capture){return normalizeDataset({schema:'roundbox.gis/2',gis:capture.gis,roads:capture.roads})}
-export function chunkPlan(dataset,options){
+export function chunkPlan(dataset,options,overrides={}){
  const g=dataset.gis,n=g.n-1,div=g.size>500?4:g.size>250?2:1,cells=n/div,size=g.size/div,h=g.size/2,out=[];
  for(let z=0;z<div;z++)for(let x=0;x<div;x++)out.push({id:x+'_'+z,x:x*cells,z:z*cells,cells,minX:-h+x*size,minZ:-h+z*size,maxX:-h+(x+1)*size,maxZ:-h+(z+1)*size,roads:[],buildings:[]});
  const coord=v=>Math.max(0,Math.min(div-1,Math.floor((v+h)/size)));
- const settings=options?gisSettings(options):null;for(const raw of dataset.roads){const r=settings?{...raw,road:{...raw.road,width:Math.max(.5,Math.min(15,raw.road.width*settings.roadWidth))},points:smoothGISRoad(raw.points,g,settings)}:raw;
+ const settings=options?gisSettings(options):null,nodes=settings?detectJunctions(dataset.roads.map(r=>({...r,road:{...r.road,width:Math.max(.5,Math.min(15,r.road.width*settings.roadWidth))}})),{terrain:true}):[];out.junctions=nodes;const fixed=new Set(nodes.map(n=>Math.round(n.position[0]*10)+','+Math.round(n.position[2]*10)));for(const raw of dataset.roads){const r=settings?{...raw,road:{...raw.road,width:Math.max(.5,Math.min(15,raw.road.width*settings.roadWidth))},points:smoothGISRoad(raw.points,g,settings,fixed)}:raw;
  const x0=coord(Math.min(...r.points.map(p=>p[0]))),x1=coord(Math.max(...r.points.map(p=>p[0]))),z0=coord(Math.min(...r.points.map(p=>p[2]))),z1=coord(Math.max(...r.points.map(p=>p[2])));
  for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){const c=out[z*div+x],cx=(c.minX+c.maxX)/2,cz=(c.minZ+c.maxZ)/2;
  const lines=clipPath(r.points.map(p=>[p[0]-cx,p[2]-cz]),size/2);let part=0;
@@ -34,7 +35,8 @@ export function chunkPlan(dataset,options){
  c.roads.push({...r,id:r.id+'_c'+c.id+'_'+part++,points})}
  }}
  for(const b of g.buildings){const x=b.points.reduce((s,p)=>s+p[0],0)/b.points.length,z=b.points.reduce((s,p)=>s+p[1],0)/b.points.length,c=out[coord(z)*div+coord(x)];c.buildings.push(b)}
- for(const c of out){c.bounds=[c.minX,c.minZ,c.maxX,c.maxZ];for(const b of c.buildings)for(const [x,z] of b.points){c.bounds[0]=Math.min(c.bounds[0],x);c.bounds[1]=Math.min(c.bounds[1],z);c.bounds[2]=Math.max(c.bounds[2],x);c.bounds[3]=Math.max(c.bounds[3],z)}}
+ for(const j of nodes){const c=out[coord(j.position[2])*div+coord(j.position[0])];(c.junctions??=[]).push(j)}
+ for(const c of out){c.bounds=[c.minX,c.minZ,c.maxX,c.maxZ];for(const b of c.buildings)for(const [x,z] of b.points){c.bounds[0]=Math.min(c.bounds[0],x);c.bounds[1]=Math.min(c.bounds[1],z);c.bounds[2]=Math.max(c.bounds[2],x);c.bounds[3]=Math.max(c.bounds[3],z)}for(const j of c.junctions||[]){const e=junctionExtent(j,junctionRadius(j,overrides,1.5)),[x,,z]=j.position;c.bounds[0]=Math.min(c.bounds[0],x-e);c.bounds[1]=Math.min(c.bounds[1],z-e);c.bounds[2]=Math.max(c.bounds[2],x+e);c.bounds[3]=Math.max(c.bounds[3],z+e)}}
  return out
 }
 export function terrainStep(distance,current=1){if(current===1)return distance>210?4:distance>95?2:1;if(current===2)return distance<75?1:distance>210?4:2;return distance<75?1:distance<175?2:4}

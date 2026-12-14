@@ -1,10 +1,10 @@
 import {heightAt} from './world-gis.mjs?v=0.4.16';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),number=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d;
-export function gisSettings(raw={}){return {areaLift:number(raw?.areaLift,.02,.015,.5),roadGap:number(raw?.roadGap,.025,.015,.5),smoothing:number(raw?.smoothing,.75,0,1),sampleSpacing:number(raw?.sampleSpacing,2,.75,8),roadWidth:number(raw?.roadWidth,1,.5,2),detailDistance:number(raw?.detailDistance,160,50,350),terrainColor:/^#[0-9a-f]{6}$/i.test(raw?.terrainColor||'')?raw.terrainColor:'#788b63',areas:raw?.areas!==false,roads:raw?.roads!==false}}
+export function gisSettings(raw={}){return {areaLift:number(raw?.areaLift,.02,.015,.5),roadGap:number(raw?.roadGap,.025,.015,.5),smoothing:number(raw?.smoothing,.75,0,1),sampleSpacing:number(raw?.sampleSpacing,2,.75,8),roadWidth:number(raw?.roadWidth,1,.5,2),detailDistance:number(raw?.detailDistance,160,50,350),terrainColor:/^#[0-9a-f]{6}$/i.test(raw?.terrainColor||'')?raw.terrainColor:'#788b63',areas:raw?.areas!==false,roads:raw?.roads!==false,...(raw?.snapNormal===true?{snapNormal:true}:{})}}
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),distance=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
-export function smoothGISRoad(points,g,raw){const c=gisSettings(raw),p=points.filter((v,i)=>i===0||distance(v,points[i-1])>1e-5);if(p.length<2)return p;const rounded=[p[0]];
+export function smoothGISRoad(points,g,raw,fixed=new Set()){const c=gisSettings(raw),p=points.filter((v,i)=>i===0||distance(v,points[i-1])>1e-5);if(p.length<2)return p;const rounded=[p[0]];
  // Round each interior corner by a bounded quadratic. Endpoints and straight roads remain fixed.
- for(let i=1;i<p.length-1;i++){const a=p[i-1],b=p[i],d=p[i+1],ab=distance(a,b),bd=distance(b,d),cos=((b[0]-a[0])*(d[0]-b[0])+(b[2]-a[2])*(d[2]-b[2]))/(ab*bd);if(!c.smoothing||cos>.999||cos<-.98){rounded.push(b);continue}const cut=Math.min(ab,bd)*.32*c.smoothing,from=mix(b,a,cut/ab),to=mix(b,d,cut/bd),steps=Math.max(3,Math.min(16,Math.ceil(cut*2/c.sampleSpacing)));rounded.push(from);for(let j=1;j<=steps;j++){const t=j/steps;rounded.push(mix(mix(from,b,t),mix(b,to,t),t))}}
+ for(let i=1;i<p.length-1;i++){const a=p[i-1],b=p[i],d=p[i+1],ab=distance(a,b),bd=distance(b,d),cos=((b[0]-a[0])*(d[0]-b[0])+(b[2]-a[2])*(d[2]-b[2]))/(ab*bd);if(fixed.has(Math.round(b[0]*10)+','+Math.round(b[2]*10))||!c.smoothing||cos>.999||cos<-.98){rounded.push(b);continue}const cut=Math.min(ab,bd)*.32*c.smoothing,from=mix(b,a,cut/ab),to=mix(b,d,cut/bd),steps=Math.max(3,Math.min(16,Math.ceil(cut*2/c.sampleSpacing)));rounded.push(from);for(let j=1;j<=steps;j++){const t=j/steps;rounded.push(mix(mix(from,b,t),mix(b,to,t),t))}}
  rounded.push(p.at(-1));const out=[];for(let i=0;i<rounded.length-1;i++){const a=rounded[i],b=rounded[i+1],n=Math.max(1,Math.ceil(distance(a,b)/c.sampleSpacing));for(let j=0;j<n;j++){const v=mix(a,b,j/n);out.push([v[0],heightAt(g,v[0],v[2]),v[2]])}}const last=rounded.at(-1);out.push([last[0],heightAt(g,last[0],last[2]),last[2]]);return out
 }
 const EPS=1e-8;
@@ -29,3 +29,14 @@ export function terrainSupport(g,x,z,min=[0,0,0],max=[0,0,0]){if(!g)return null;
  let y=-Infinity;for(const X of samples(l,r))for(const Z of samples(t,b))y=Math.max(y,heightAt(g,X,Z));return y-min[1]}
 export function repairTerrainBody(g,p,shape,radius=0,epsilon=.005){const min=shape?.min||[-radius,0,-radius],max=shape?.max||[radius,0,radius],floor=terrainSupport(g,p.x,p.z,min,max);if(floor===null||p.y>=floor-epsilon)return false;p.y=floor+epsilon;p.grounded=true;return true}
 export function snapGISPosition(g,row,bounds,onlyBelow=false,clearance=.02){const [x,y,z]=row.position,floor=terrainSupport(g,x,z,bounds?.min,bounds?.max);if(floor===null)return null;const target=Math.ceil((floor+clearance)*100)/100;if(onlyBelow&&y>=floor-.01)return null;if(row.type!=='scene'&&(target<0||target>40))throw Error(row.name+': terrain snap outside existing 0–40 m actor Y range');return [x,target,z]}
+
+export function terrainNormal(g,x,z,radius=.5){const h=g.size/2,r=Math.max(.05,radius);x=clamp(x,-h,h);z=clamp(z,-h,h);const l=Math.max(-h,x-r),right=Math.min(h,x+r),t=Math.max(-h,z-r),b=Math.min(h,z+r),dx=(heightAt(g,right,z)-heightAt(g,l,z))/Math.max(.001,right-l),dz=(heightAt(g,x,b)-heightAt(g,x,t))/Math.max(.001,b-t),len=Math.hypot(dx,1,dz);return [-dx/len,1/len,-dz/len]}
+
+// On a tilted solid, use the actual bottom triangles, not the high corner of its AABB.
+// Each triangle is split on the DEM planes; linear height difference is maximal at a split vertex.
+export function meshTerrainSupport(g,x,z,shape){
+ const rows=shape?.triangles;if(!rows?.length)return null;const h=g.size/2;let max=-Infinity,work=0;
+ for(const row of rows){const t=(row.v||row).map(p=>[p[0]+x,p[1],p[2]+z]);for(const p of t)if(Math.abs(p[0])<=h&&Math.abs(p[2])<=h)max=Math.max(max,heightAt(g,p[0],p[2])-p[1]);const [a,b,c]=t,det=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);if(Math.abs(det)<1e-8)continue;const split=drapeGIS(t,g,300000);work+=split.length;if(work>500000)throw Error('Surface snap geometry budget exceeded; use a fitted proxy');for(const p of split){const u=((p[0]-a[0])*(c[2]-a[2])-(p[2]-a[2])*(c[0]-a[0]))/det,v=((b[0]-a[0])*(p[2]-a[2])-(b[2]-a[2])*(p[0]-a[0]))/det;max=Math.max(max,p[1]-(a[1]+u*(b[1]-a[1])+v*(c[1]-a[1])))}}
+ return Number.isFinite(max)?max:null
+}
+export function snapNormalPosition(g,row,shape,clearance=.02){const [x,,z]=row.position,exact=meshTerrainSupport(g,x,z,shape);if(exact===null)return snapGISPosition(g,row,shape,false,clearance);const y=Math.ceil((exact+clearance)*100)/100;if(row.type!=='scene'&&(y<0||y>40))throw Error(row.name+': terrain snap outside existing 0–40 m actor Y range');return [x,y,z]}

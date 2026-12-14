@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {normalizePossession} from '../possession-config.mjs';
+import {vehiclePairImpulse,applyChassisImpulse} from '../vehicle-contact.mjs';
+import {blankArenaLayout,itemDefaults,serializeWorldLayout} from '../world-config.mjs';
+import {fitItemCollision} from '../item-collision.mjs';
+import {createMeshCollider} from '../mesh-collision.mjs';
+import {bindConstraintCollisions,moveConstraint,stepParkedConstraints} from '../constraint-physics.mjs';
+const c={arena:200,playerRadius:.38,playerHeight:1.65};
+const def=(id,mass)=>({id,...itemDefaults('constraint',c),possession:normalizePossession({preset:'vehicle',radius:.8,height:1.4,vehicle:{mass,impactBounce:.22}})});
+const car=(z,vz,defId,state='ground')=>({kind:'constraint',defId,state,x:0,y:0,z,angle:0,vx:0,vz,grounded:true});
+const points=[-.8,.8].flatMap(x=>[0,1.4].flatMap(y=>[-1.5,1.5].map(z=>[x,y,z]))),shape=fitItemCollision('box',points);
+function world(mass=900,fit=true){const doc=blankArenaLayout(c);doc.definitions.push(def('car_a',900),def('car_b',mass));const w={phase:'playing',at:1000,tick:1,players:{},items:{a:car(0,15,'car_a','possessed'),b:car(fit?3.15:1.75,0,'car_b')},layout:serializeWorldLayout(doc,c)};if(fit)bindConstraintCollisions(w,new Map([['a',{shape,yaw:0}],['b',{shape,yaw:0}]]));return w}
+const hit=(w,base=null,impact=true)=>moveConstraint(w,'a',w.items.a,def('car_a',900).possession,c,{x:0,y:0,z:.75},0,base,true,null,impact?{mass:900,bounce:.22,dt:.05,vx:0,vz:15}:null,.05);
+const w=world(),r=hit(w);assert(r.chassisImpact&&w.items.b.vz>8);assert(Math.abs(r.chassisImpact.z+w.items.b.vz-15)<1e-6);assert(w.items.b.exitBraking&&w.items.b.exitBrakeRate>0);assert(w.items.b.bodyPitch!==0);
+const light=world(450),heavy=world(2200);hit(light);hit(heavy);assert(light.items.b.vz>heavy.items.b.vz);
+const probe=world();hit(probe,null,false);assert.equal(probe.items.b.vz,0);
+const legacy=world(900,false);assert(hit(legacy).chassisImpact);assert(legacy.items.b.vz>0);
+const low=world();Object.assign(low.items.b,{trafficRoute:'road',trafficActive:true,trafficLOD:0});hit(low);assert(low.items.b.trafficLOD===2&&!low.items.b.trafficActive&&low.items.b.vz>0);
+const wall=createMeshCollider([[[-4,0,1.57],[4,0,1.57],[4,3,1.57]],[[-4,0,1.57],[4,3,1.57],[-4,3,1.57]]]),behind=world();assert(!hit(behind,wall).chassisImpact);assert.equal(behind.items.b.vz,0);
+const pair=vehiclePairImpulse({x:0,z:15},{x:0,z:0},0,1,900,900,.22,.22);assert(Math.abs(pair.bz-9.15)<1e-9);assert.equal(vehiclePairImpulse({x:0,z:-1},{x:0,z:0},0,1,900,900,.22,.22),null);
+const occupied={state:'possessed',vx:0,vz:0,angle:0,trafficLOD:0,trafficRoute:'r',trafficActive:true};applyChassisImpulse(occupied,5,0,def('car_b',900).possession,1000,900,900,pair,'test');assert(occupied.vehicleImpactUntil>1000&&occupied.bodyRoll!==0&&occupied.trafficLOD===2);
+delete w.items.a;const start=w.items.b.z;for(let i=0;i<140;i++){w.tick++;w.at+=50;stepParkedConstraints(w,c,.05,null,true)}assert(w.items.b.z>start+5);assert(!w.items.b.exitBraking);assert.equal(w.items.b.bodyPitch,0);assert.equal(w.items.b.vz,0);
+console.log('Vehicle chassis impact tests passed');

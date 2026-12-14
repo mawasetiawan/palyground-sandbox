@@ -21,3 +21,24 @@ export function brakeResidual(vx,vz,brake,dt){
  const speed=Math.hypot(vx,vz),next=Math.max(0,speed-Math.max(.1,brake)*Math.max(0,dt)),k=speed>0?next/speed:0;
  return {x:vx*k,z:vz*k,speed:next}
 }
+
+// Exit motion uses physical velocity, not the normal driver brake/grip governor.
+export function exitBrakeRate(speed,seconds){return Math.max(0,Number.isFinite(speed)?speed:0)/clamp(Number.isFinite(seconds)?seconds:4,.5,12)}
+export function exitCoastStep(vx,vz,rate,dt){
+ const speed=Math.hypot(vx,vz),t=Math.max(0,dt),a=Math.max(0,rate);
+ if(!(speed>0)||!(t>0))return {x:vx||0,z:vz||0,dx:0,dz:0,speed:speed||0};
+ const moving=a>0?Math.min(t,speed/a):t,next=Math.max(0,speed-a*t),distance=Math.max(0,speed*moving-.5*a*moving*moving),k=next/speed;
+ return {x:vx*k,z:vz*k,dx:vx/speed*distance,dz:vz/speed*distance,speed:next}
+}
+// Critically damped return to neutral, independent of the underlying terrain alignment.
+export function settleExitBody(o,seconds,dt){
+ const omega=8/clamp(Number.isFinite(seconds)?seconds:1.2,.2,4),t=Math.max(0,dt),decay=Math.exp(-omega*t),out={};let settled=true;
+ for(const [pos,vel] of [['bodyPitch','pitchVelocity'],['bodyRoll','rollVelocity']]){
+  const p=Number.isFinite(o[pos])?o[pos]:0,v=Number.isFinite(o[vel])?o[vel]:0,b=v+omega*p;
+  let x=(p+b*t)*decay,u=(v-omega*b*t)*decay;
+  if(Math.abs(x)<.0005&&Math.abs(u)<.003){x=u=0}else settled=false;
+  out[pos]=x;out[vel]=u
+ }
+ return {...out,settled}
+}
+export function exitNeedsSimulation(o){return Math.hypot(o.vx||0,o.vz||0)>.02||Math.abs(o.vy||0)>.02||o.grounded===false||Math.abs(o.bodyPitch||0)>=.0005||Math.abs(o.bodyRoll||0)>=.0005||Math.abs(o.pitchVelocity||0)>=.003||Math.abs(o.rollVelocity||0)>=.003}

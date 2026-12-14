@@ -17,3 +17,15 @@ export function findEntryStage(marker,center,angle,extent,radius,project,safe,tr
   if(transfer(q,seat))return {stage:q,via:q};
  }return null
 }
+
+export function createEntryStageSearch(marker,center,angle,extent,radius,seat){
+ const dx=marker.x-center.x,dz=marker.z-center.z,len=Math.hypot(dx,dz),vx=len>.01?dx/len:-Math.cos(angle),vz=len>.01?dz/len:Math.sin(angle),step=Math.max(.12,radius*.6),max=Math.min(16,extent+radius*2+1);
+ return {marker:{...marker},seat:{...seat},vx,vz,step,max,radius,i:0,checks:0}
+}
+export function stepEntryStageSearch(s,project,safe,transfer,canWork){
+ const sides=[0,-1,1,-2,2];let markerClear;
+ while(canWork()){const offset=Math.floor(s.i/5)*s.step,side=sides[s.i++%5];if(offset>s.max)return {status:'missing',checks:s.checks};if(Math.abs(side)*s.step>Math.max(.7,s.radius*2))continue;s.checks++;const q=project({x:s.marker.x+s.vx*offset-s.vz*side*s.step,y:s.marker.y,z:s.marker.z+s.vz*offset+s.vx*side*s.step});if(!q||!safe(q))continue;
+  if(transfer(q,s.marker)&&(markerClear??=transfer(s.marker,s.seat)))return {status:'ready',plan:{stage:q,via:s.marker},checks:s.checks};
+  if(transfer(q,s.seat))return {status:'ready',plan:{stage:q,via:q},checks:s.checks}
+ }return {status:'yield',checks:s.checks}
+}

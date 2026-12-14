@@ -30,8 +30,8 @@ export const AI_ACTOR_TYPES=['npc','enemy','ai_spawner'];
 export {CHARACTER_PARTS};
 export const MAX_AI_ACTORS=12;
 export const MAX_ITEM_DEFINITIONS=96;
-export const MAX_WORLD_LAYOUT_CHARS=192000;
-export function checkedWorldLayoutText(value){if(value.length>MAX_WORLD_LAYOUT_CHARS)throw Error('World layout exceeds '+(MAX_WORLD_LAYOUT_CHARS/1000)+' KB. Remove unused definitions or reduce authored detail.');return value}
+export const MAX_WORLD_LAYOUT_CHARS=1048576;
+export function checkedWorldLayoutText(value){if(value.length>MAX_WORLD_LAYOUT_CHARS)throw Error('World layout exceeds '+(MAX_WORLD_LAYOUT_CHARS/1048576)+' MiB. Remove unused definitions or reduce authored detail.');return value}
 export const MAX_ROUTE_POINTS=32;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const num=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d;

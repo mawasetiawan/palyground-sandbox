@@ -161,7 +161,7 @@
             ".validate": "newData.hasChild('lobby')",
             "$id": {
               ".read": "auth != null && auth.token.firebase.sign_in_provider == 'anonymous'",
-              ".validate": "newData.isString() && newData.val().length <= 400000"
+              ".validate": "newData.isString() && newData.val().length <= 2500000"
             }
           }
         },

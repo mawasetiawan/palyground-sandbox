@@ -44,3 +44,6 @@ export function trafficSpawnCandidates(lanes,closed,settings,minSpacing=0){
  }
  return out
 }
+
+export function trafficSpawnPriority(row,markers){if(!markers.length)return Infinity;let best=Infinity;const points=row.points||[];for(let i=0;i<points.length;i++){const p=points[i],q=points[i+1]||p,dx=q[0]-p[0],dz=q[2]-p[2],len=dx*dx+dz*dz;for(const m of markers){const t=len?Math.max(0,Math.min(1,((m[0]-p[0])*dx+(m[2]-p[2])*dz)/len)):0;best=Math.min(best,(m[0]-p[0]-t*dx)**2+(m[2]-p[2]-t*dz)**2)}}return best}
+export function prioritizeTrafficPlans(plans,markers){return plans.map((p,i)=>({p,i,d:trafficSpawnPriority(p.r,markers)})).sort((a,b)=>a.d-b.d||a.i-b.i).map(x=>x.p)}

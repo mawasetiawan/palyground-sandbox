@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {assistSettings,buildAssistIndex,planAssist} from '../drive-assist.mjs';
+import {driveStep} from '../possession-config.mjs';
+const index=buildAssistIndex([{id:'north',points:[[0,0,-30],[0,0,0],[0,0,30]]},{id:'south',points:[[3,0,30],[3,0,-30]]},{id:'left',points:[[0,0,0],[-5,0,0],[-12,0,0]]},{id:'right',points:[[0,0,0],[5,0,0],[12,0,0]]}]);
+const v={controlMode:'classic',maxSpeed:12,reverseSpeed:4,wheelbase:2.4,steerAngle:32,steerRate:100,brake:10,drag:1.5,acceleration:5,lateralLimit:7},cfg=assistSettings(),p={x:.8,y:0,z:-7},previous={key:'north',gain:1};
+assert.equal(planAssist(index,p,0,true,{x:0,z:-1},v,cfg,previous,.05,-2).key,'north');
+assert.equal(planAssist(index,p,0,false,{x:1,z:1},v,cfg,previous,.05,10).branch.key,'left');
+const right=planAssist(index,p,0,false,{x:-1,z:1},v,cfg,previous,.05,10);assert.equal(right.branch.key,'right');assert.ok(right.speedCap<12);
+const s=driveStep({angle:0,driveSpeed:8,steer:0,gear:5},{preset:'vehicle',vehicle:v},{z:1,x:0,assistSteer:-.5,assistBlend:.7,assistSpeedCap:3,assistBrake:true},.05);assert.ok(s.driveSpeed<8&&s.driveSpeed>=7.49);assert.ok(s.steer<0);assert.ok(Math.abs(Math.hypot(s.dx,s.dz)-Math.abs(s.driveSpeed)*.05)<1e-9);
+console.log('Predictive steering assist fixtures passed');

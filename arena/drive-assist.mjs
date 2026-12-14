@@ -3,10 +3,118 @@ import {cachedGIS} from './world-gis-store.mjs?v=0.4.20';
 import {gisSettings,smoothGISRoad} from './gis-surface-policy.mjs?v=0.4.21';
 import {trafficPaths} from './route-traffic-policy.mjs?v=0.4.11';
 import {vehicleCenter} from './vehicle-pivot.mjs?v=0.4.06';
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d,delta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a)),cache=new WeakMap(),locks=new WeakMap();
-export function assistSettings(v={}){return {enabled:v.assistEnabled!==false,radius:num(v.assistRadius,5,.5,20),weight:num(v.assistWeight,.65,0,1),pullSpeed:num(v.assistPullSpeed,3,.1,8),response:num(v.assistResponse,5,.5,15)}}
-export function buildAssistIndex(lanes){const bins=new Map(),size=10,large=[];for(const lane of lanes){const pts=lane.points;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz);if(len<.001)continue;const s={key:lane.id,a,b,dx,dz,len,yaw:Math.atan2(dx,dz)},x0=Math.floor(Math.min(a[0],b[0])/size),x1=Math.floor(Math.max(a[0],b[0])/size),z0=Math.floor(Math.min(a[2],b[2])/size),z1=Math.floor(Math.max(a[2],b[2])/size);if((x1-x0+1)*(z1-z0+1)>256){large.push(s);continue}for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){const k=x+','+z;if(!bins.has(k))bins.set(k,[]);bins.get(k).push(s)}}}return {bins,large,size}}
-export function nearestAssist(index,p,heading,radius,prior=''){if(!index)return null;const {bins,large,size}=index,rows=new Set(large);for(let x=Math.floor((p.x-radius)/size);x<=Math.floor((p.x+radius)/size);x++)for(let z=Math.floor((p.z-radius)/size);z<=Math.floor((p.z+radius)/size);z++)for(const s of bins.get(x+','+z)||[])rows.add(s);let best=null;for(const s of rows){const t=clamp(((p.x-s.a[0])*s.dx+(p.z-s.a[2])*s.dz)/(s.len*s.len),0,1),x=s.a[0]+s.dx*t,z=s.a[2]+s.dz*t,y=s.a[1]+(s.b[1]-s.a[1])*t,d=Math.hypot(x-p.x,z-p.z),angle=Math.abs(delta(heading,s.yaw));if(d>radius||angle>Math.PI*.65||Math.abs((p.y||0)-y)>5)continue;const score=d+angle*radius*.45-(s.key===prior?radius*.18:0);if(!best||score<best.score)best={x,z,y,d,yaw:s.yaw,key:s.key,score}}return best}
-export function assistStep(step,p,target,cfg,dt,reverse=false,gain=1){if(!target||!cfg.enabled||cfg.weight<=0||dt<=0)return step;const weight=cfg.weight*gain,angle=step.angle,heading=target.yaw+(reverse?Math.PI:0),turn=clamp(delta(angle,heading)*cfg.response*weight*dt,-1.8*dt,1.8*dt),speed=Math.hypot(step.dx,step.dz)/dt;if(speed<.03)return step;const strength=weight*Math.min(1,speed/1.5),k=(1-Math.exp(-cfg.response*dt))*strength,nx=Math.cos(target.yaw),nz=-Math.sin(target.yaw),cross=(target.x-p.x)*nx+(target.z-p.z)*nz,pull=Math.sign(cross)*Math.min(Math.abs(cross)*k,cfg.pullSpeed*dt*strength,speed*dt*.75),nextAngle=angle+turn,cs=Math.cos(turn),sn=Math.sin(turn),dx=step.dx*cs+step.dz*sn+nx*pull,dz=step.dz*cs-step.dx*sn+nz*pull,scale=Math.min(1,speed*dt/Math.max(1e-6,Math.hypot(dx,dz)));return {...step,angle:nextAngle,dx:dx*scale,dz:dz*scale}}
+import {GEAR_RATIOS,gearNumber} from './vehicle-gears.mjs?v=0.4.14';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d,delta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a)),cache=new WeakMap(),locks=new WeakMap(),rad=Math.PI/180;
+export function assistSettings(v={}){
+ const radius=num(v.assistRadius,5,.5,20);
+ return {enabled:v.assistEnabled!==false,radius,lookAhead:Math.max(radius+2,num(v.assistLookAhead,24,4,80)),weight:num(v.assistWeight,.65,0,1),pullSpeed:num(v.assistPullSpeed,3,.1,8),response:num(v.assistResponse,5,.5,15),autoBrake:v.assistAutoBrake!==false,autoGear:v.assistAutoGear!==false};
+}
+export function buildAssistIndex(lanes){
+ const bins=new Map(),size=10,large=[],tracks=new Map();
+ for(const lane of lanes){const pts=lane.points,segments=[];let distance=0;
+  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz);if(len<.001)continue;
+   const s={key:lane.id,a,b,dx,dz,len,yaw:Math.atan2(dx,dz),start:distance};distance+=len;segments.push(s);
+   const x0=Math.floor(Math.min(a[0],b[0])/size),x1=Math.floor(Math.max(a[0],b[0])/size),z0=Math.floor(Math.min(a[2],b[2])/size),z1=Math.floor(Math.max(a[2],b[2])/size);
+   if((x1-x0+1)*(z1-z0+1)>256){large.push(s);continue}for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){const k=x+','+z;if(!bins.has(k))bins.set(k,[]);bins.get(k).push(s)}
+  }
+  if(segments.length)tracks.set(lane.id,{key:lane.id,segments,length:distance,closed:Math.hypot(pts[0][0]-pts.at(-1)[0],pts[0][2]-pts.at(-1)[2])<.1});
+ }
+ return {bins,large,size,tracks}
+}
+function nearby(index,p,radius){const {bins,large,size}=index,rows=new Set(large);for(let x=Math.floor((p.x-radius)/size);x<=Math.floor((p.x+radius)/size);x++)for(let z=Math.floor((p.z-radius)/size);z<=Math.floor((p.z+radius)/size);z++)for(const s of bins.get(x+','+z)||[])rows.add(s);return rows}
+function projection(s,p){const t=clamp(((p.x-s.a[0])*s.dx+(p.z-s.a[2])*s.dz)/(s.len*s.len),0,1),x=s.a[0]+s.dx*t,z=s.a[2]+s.dz*t,y=s.a[1]+(s.b[1]-s.a[1])*t;return {x,z,y,d:Math.hypot(x-p.x,z-p.z),yaw:s.yaw,key:s.key,along:s.start+s.len*t}}
+export function nearestAssist(index,p,heading,radius,prior='',strict=false){
+ if(!index)return null;let best=null;
+ for(const s of nearby(index,p,radius)){if(strict&&s.key!==prior)continue;const q=projection(s,p),angle=Math.abs(delta(heading,s.yaw));if(q.d>radius||!strict&&angle>Math.PI*.65||Math.abs((p.y||0)-q.y)>5)continue;
+  const score=q.d+angle*radius*.45-(s.key===prior?radius*.18:0);if(!best||score<best.score)best={...q,score}
+ }
+ return best
+}
+export function pointOnAssist(index,key,along){
+ const t=index?.tracks.get(key);if(!t)return null;
+ along=t.closed?((along%t.length)+t.length)%t.length:clamp(along,0,t.length);
+ let lo=0,hi=t.segments.length-1;while(lo<hi){const mid=(lo+hi)>>1,s=t.segments[mid];if(along>s.start+s.len)lo=mid+1;else hi=mid}
+ const s=t.segments[lo],f=clamp((along-s.start)/s.len,0,1);return {x:s.a[0]+s.dx*f,y:s.a[1]+(s.b[1]-s.a[1])*f,z:s.a[2]+s.dz*f,yaw:s.yaw,key,along}
+}
+// Search only connected-looking turning lanes, not a parallel lane in the opposite direction.
+export function chooseAssistBranch(index,target,intent,lookAhead,joinRadius=2){
+ if(Math.abs(intent)<.18)return null;const track=index.tracks.get(target.key);if(!track)return null;let best=null;
+ const step=Math.min(2,Math.max(.7,joinRadius*.75));
+ for(let distance=0;distance<=lookAhead;distance+=step){
+  if(!track.closed&&target.along+distance>track.length+step)break;
+  const p=pointOnAssist(index,target.key,target.along+distance);if(!p)break;
+  for(const s of nearby(index,p,joinRadius)){if(s.key===target.key)continue;const q=projection(s,p),turn=delta(p.yaw,s.yaw),abs=Math.abs(turn);if(q.d>joinRadius||Math.abs(q.y-p.y)>1.4||abs<25*rad||abs>145*rad||Math.sign(turn)!==Math.sign(intent))continue;
+   const outgoing=index.tracks.get(s.key);if(!outgoing.closed&&outgoing.length-q.along<2)continue;
+   const ahead=pointOnAssist(index,s.key,q.along+Math.max(2,joinRadius));if(!ahead||Math.hypot(ahead.x-p.x,ahead.z-p.z)<1)continue;
+   const score=distance+q.d*2+Math.abs(abs-Math.PI/2)*2;if(!best||score<best.score)best={key:q.key,along:q.along,joinAlong:p.along,distance,turn,score}
+  }
+ }
+ return best
+}
+function pathPoint(index,target,distance,reverse,branch){
+ if(!reverse&&branch&&distance>branch.distance)return pointOnAssist(index,branch.key,branch.along+distance-branch.distance);
+ return pointOnAssist(index,target.key,target.along+(reverse?-distance:distance))
+}
+export function forecastAssist(index,target,branch,reverse,v,cfg,speed=0){
+ const max=reverse?v.reverseSpeed:v.maxSpeed,step=Math.max(1,Math.min(3,v.wheelbase||2.4)),brake=Math.max(.1,v.brake||10),lat=Math.max(1,v.lateralLimit||7);let cap=max,reason='',prior=pathPoint(index,target,0,reverse,branch),prevHeading=null;
+ const consider=(safe,d,r)=>{const approach=Math.sqrt(safe*safe+2*brake*.7*Math.max(0,d-step));if(approach<cap){cap=approach;reason=r}};
+ for(let d=step;d<=cfg.lookAhead+step*.01;d+=step){
+  const q=pathPoint(index,target,d,reverse,branch);if(!q||!prior)break;const len=Math.hypot(q.x-prior.x,q.z-prior.z);if(len<.05){prior=q;continue}
+  const heading=Math.atan2(q.x-prior.x,q.z-prior.z),grade=(q.y-prior.y)/len;
+  if(prevHeading!==null){const curvature=Math.abs(delta(prevHeading,heading))/Math.max(.5,len);if(curvature>.025)consider(Math.max(.7,Math.sqrt(lat*.65/curvature)),d-step,'curve')}
+  if(Math.abs(grade)>.12)consider(Math.max(.8,max/(1+Math.abs(grade)*(grade<0?3.4:2))),d-step,'grade');
+  prevHeading=heading;prior=q
+ }
+ if(branch&&!reverse){const curvature=Math.abs(branch.turn)/Math.max(1.5,v.wheelbase||2.4);consider(Math.max(.7,Math.sqrt(lat*.65/curvature)),branch.distance,'junction')}
+ return {speedCap:clamp(cap,0,max),reason}
+}
+export function planAssist(index,p,heading,reverse,input,v,cfg,previous={},dt=.05,speed=0){
+ if(!index||!cfg.enabled||cfg.weight<=0)return null;
+ const strict=!!previous.key;let target=nearestAssist(index,p,heading,cfg.radius,previous.key||'',strict);
+ if(!target&&strict&&reverse)return null;
+ if(!target)target=nearestAssist(index,p,heading,cfg.radius);
+ if(!target)return null;
+ const intent=v.controlMode==='classic'||reverse?-clamp(input.x||0,-1,1):Math.hypot(input.x||0,input.z||0)>.08?clamp(delta(heading,Math.atan2(input.x,input.z))/(Math.PI*.5),-1,1):0;
+ let branch=null;
+ if(!reverse){
+  const track=index.tracks.get(target.key),old=previous.branch;
+  if(old&&old.key!==target.key&&track&&old.distance>=0){const distance=track.closed?((old.joinAlong-target.along)%track.length+track.length)%track.length:old.joinAlong-target.along;
+   if(distance>=-2&&distance<=cfg.lookAhead&&(!Math.abs(intent)||Math.sign(intent)===Math.sign(old.turn)))branch={...old,distance:Math.max(0,distance)};
+  }
+  if(!branch)branch=chooseAssistBranch(index,target,intent,cfg.lookAhead,clamp(cfg.radius*.45,1,3));
+  if(branch&&branch.distance<=Math.max(1.5,v.wheelbase||2.4)){
+   const next=nearestAssist(index,p,heading,cfg.radius,branch.key,true);
+   if(next&&next.d<=Math.max(1.3,cfg.radius*.6)&&Math.abs(delta(heading,next.yaw))<.65&&next.along>=branch.along-.5){target=next;branch=null}
+  }
+  // At a lane end, acquire an aligned continuation without selecting an opposing lane.
+  const tr=index.tracks.get(target.key);if(!branch&&tr&&!tr.closed&&tr.length-target.along<.8){const next=nearestAssist(index,p,heading,Math.min(cfg.radius,2.5));if(next&&next.key!==target.key&&Math.abs(delta(heading,next.yaw))<.7)target=next}
+ }
+ const gain=Math.min(1,(previous.key===target.key?previous.gain||0:0)+dt*cfg.response),blend=cfg.weight*gain;
+ const look=clamp((v.wheelbase||2.4)*.7+Math.abs(speed)*.35,1.2,Math.max(1.2,cfg.radius));
+ const q=pathPoint(index,target,look,reverse,branch)||target,travelHeading=heading+(reverse?Math.PI:0),error=delta(travelHeading,Math.atan2(q.x-p.x,q.z-p.z)),distance=Math.max(.6,Math.hypot(q.x-p.x,q.z-p.z));
+ const steer=clamp(Math.atan((reverse?-1:1)*2*(v.wheelbase||2.4)*Math.sin(error)/distance),-(v.steerAngle||32)*rad,(v.steerAngle||32)*rad);
+ const forecast=forecastAssist(index,target,branch,reverse,v,cfg,speed);
+ return {key:target.key,target,branch,gain,steer,blend,speedCap:forecast.speedCap,reason:forecast.reason,reverse};
+}
+// Legacy helper kept for standalone fixtures: only angular steering, no lateral pull.
+export function assistStep(step,p,target,cfg,dt,reverse=false,gain=1){
+ if(!target||!cfg.enabled||cfg.weight<=0||dt<=0)return step;const speed=Math.hypot(step.dx,step.dz)/dt;if(speed<.03)return step;
+ const sign=reverse?-1:1,look=2,aim=Math.atan2(target.x+Math.sin(target.yaw)*look*sign-p.x,target.z+Math.cos(target.yaw)*look*sign-p.z),error=delta(step.angle+(reverse?Math.PI:0),aim),turn=clamp(error*cfg.response*cfg.weight*gain*dt,-1.8*dt,1.8*dt),angle=step.angle+turn;return {...step,angle,dx:Math.sin(angle)*speed*dt*sign,dz:Math.cos(angle)*speed*dt*sign}
+}
 function indexFor(layout){if(!layout)return null;const gis=cachedGIS(layout.gisRef);let row=cache.get(layout);if(row&&row.gis===gis)return row.index;const lanes=[];for(const r of layout.actors||[])if(r.type==='route'&&r.road?.enabled)for(const l of routeTrafficPaths(r).vehicleLanes)lanes.push({id:r.id+':'+l.id,points:l.points});if(gis){const opts=gisSettings(layout.gisSettings);for(const r of gis.roads){const road={...r.road,width:clamp(r.road.width*opts.roadWidth,.5,15)};for(const l of trafficPaths(smoothGISRoad(r.points,gis.gis,opts),false,r.traffic,road).vehicleLanes)lanes.push({id:r.id+':'+l.id,points:l.points})}}const index=buildAssistIndex(lanes);cache.set(layout,{gis,index});return index}
-export function applyDriveAssist(w,o,d,step,inp,dt){const cfg=assistSettings(d.vehicle),held=cfg.enabled&&inp.driveAssist===true&&inp.vehicleDriving!==false;o.assistHeld=held;o.assistActive=false;if(!held||inp.vehicleBrake||o.grounded===false||o.impactLock>0){locks.delete(o);return step}const reverse=step.driveSpeed<-.02,heading=step.angle+(reverse?Math.PI:0),p=vehicleCenter(o,o.vehiclePivot||[0,0,0]),previous=locks.get(o),target=nearestAssist(indexFor(capturedLayout(w)),p,heading,cfg.radius,previous?.key);if(!target){locks.delete(o);return step}const gain=Math.min(1,(previous?.gain||0)+dt*2.5);locks.set(o,{key:target.key,gain});o.assistActive=cfg.weight>0;return assistStep(step,p,target,cfg,dt,reverse,gain)}
+
+// Input assistance is evaluated before driveStep / inertia / swept collision.
+export function applyDriveAssist(w,o,d,inp,dt,actions={}){
+ const cfg=assistSettings(d.vehicle),held=cfg.enabled&&inp.driveAssist===true&&inp.vehicleDriving!==false;o.assistHeld=held;o.assistActive=false;
+ if(!held||inp.vehicleBrake||o.grounded===false||o.impactLock>0||cfg.weight<=0){locks.delete(o);return inp}
+ const v=d.vehicle,reverse=(o.driveSpeed||0)<-.02||inp.vehicleReverse===true||v.controlMode==='classic'&&(inp.z||0)<-.02,heading=o.angle||0,p=vehicleCenter(o,o.vehiclePivot||[0,0,0]),previous=locks.get(o);
+ const plan=planAssist(indexFor(capturedLayout(w)),p,heading,reverse,inp,v,cfg,previous,dt,o.driveSpeed||0);
+ if(!plan){if(!reverse)locks.delete(o);return inp}
+ locks.set(o,{key:plan.key,gain:plan.gain,branch:plan.branch});o.assistActive=true;
+ const max=reverse?v.reverseSpeed:v.maxSpeed,cap=cfg.autoBrake?max+(plan.speedCap-max)*plan.blend:max;
+ if(cfg.autoGear&&cfg.autoBrake&&!reverse&&!actions.gearUp&&!actions.gearDown&&plan.reason&&Number.isFinite(o.gear)&&cap<max*.98){
+  let allowed=GEAR_RATIOS.findIndex(r=>r*max>=cap*.98)+1;if(!allowed)allowed=5;
+  o.gear=Math.min(gearNumber(o),allowed);
+ }
+ return {...inp,assistSteer:plan.steer,assistBlend:plan.blend,assistSpeedCap:cap,assistBrake:cfg.autoBrake&&cap<Math.abs(o.driveSpeed||0)-.03};
+}

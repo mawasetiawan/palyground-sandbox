@@ -6,7 +6,7 @@ export function vehicleMotion(o,d,step,input,dt){
  const heading=step.angle,oldX=Number.isFinite(o.inertiaX)?o.inertiaX:Math.sin(o.angle||0)*(o.driveSpeed||0),oldZ=Number.isFinite(o.inertiaZ)?o.inertiaZ:Math.cos(o.angle||0)*(o.driveSpeed||0),speed=Math.hypot(oldX,oldZ),yaw=delta(o.angle||0,heading),lateral=speed*Math.abs(yaw)/dt,slip=clamp((lateral-v.lateralLimit)/Math.max(1,v.lateralLimit),0,1),locked=(o.impactLock||0)>0;
  const gain=1-Math.exp(-v.grip*(1-slip*.8)*dt),tx=locked?0:Math.sin(heading)*step.driveSpeed,tz=locked?0:Math.cos(heading)*step.driveSpeed;
  let vx=oldX+(tx-oldX)*gain,vz=oldZ+(tz-oldZ)*gain;if(!locked&&Math.abs(step.driveSpeed)<.001&&Math.hypot(vx,vz)<.02)vx=vz=0;
- if(input.vehicleBrake===true&&!locked){const next=Math.max(0,speed-v.brake*dt),len=Math.hypot(vx,vz);if(len>next&&len>0){vx*=next/len;vz*=next/len}}
+ if((input.vehicleBrake===true||input.assistBrake===true)&&!locked){const next=Math.max(input.vehicleBrake===true?0:Math.min(speed,Math.max(0,input.assistSpeedCap||0)),speed-v.brake*dt),len=Math.hypot(vx,vz);if(len>next&&len>0){vx*=next/len;vz*=next/len}}
  const angle=heading+clamp(yaw*slip*v.spinout,-.14,.14),rollTarget=clamp(yaw/dt*speed/Math.max(1,v.lateralLimit),-1,1)*v.bodyRoll*rad,pitchTarget=clamp(((o.driveSpeed||0)-step.driveSpeed)/dt/Math.max(1,v.brake),-1,1)*v.bodyPitch*rad;
  const spring=(pos,vel,target,max)=>{let p=Number(pos)||0,u=Number(vel)||0;u+=(v.spring*(target-p)-v.damping*u)*dt;p=clamp(p+u*dt,-max,max);return [p,u]};
  const [bodyPitch,pitchVelocity]=spring(o.bodyPitch,o.pitchVelocity,pitchTarget,Math.max(v.bodyPitch,v.impactPitch)*rad),[bodyRoll,rollVelocity]=spring(o.bodyRoll,o.rollVelocity,rollTarget,v.bodyRoll*rad);

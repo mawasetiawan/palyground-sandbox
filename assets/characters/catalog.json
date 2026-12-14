@@ -323,6 +323,12 @@
       "label": "Mounted · Exit",
       "mode": "once",
       "event": "mounted_exit"
+    },
+    {
+      "id": "navigation_failed",
+      "label": "Navigation Failed · Character Event",
+      "mode": "once",
+      "event": "navigation_failed"
     }
   ],
   "animationSlotSchema": "roundbox.animation-catalog/1",

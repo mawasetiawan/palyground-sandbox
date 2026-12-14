@@ -20,3 +20,6 @@ Resumable stage candidate search and A* (no repeated full restart per tick). Coo
 
 ## r7 — catch-up frame budget and final transfer retry
 Entry planning capped cooperatively at 8ms per advanceWorld invocation, including multiple catch-up physics ticks (and 6ms per tick, 3ms per slice). One atomic geometry check can overrun. Both flat and GIS stage searches now validate transfer to authored seat; blocked final transfer triggers stage replan cooldown, rather than probing the same path every tick. Syntax validated; regression checks follow.
+
+## r8 — Navigation Failed character event
+Vehicle approach timeout, blocked staging/enter and blocked seat finalization release reservation and trigger one host-authoritative navigation_failed action (1.2s feedback/cooldown). Normal cancel, damage, stale connection and exit not treated as navigation failure. Character animation slot in canonical catalog and web fallback; Blender catalog refresh exposes slot; Once playback, existing blend controls and idle fallback. Nameplate warning visible even with no assigned GLB; no new clip authored. Recorder records failure reason. Movement/attack/jump suppressed during feedback, gravity and hit/death still apply. Syntax checks passed. User ACC for merge including additions; browser and published clip playback unverified.

@@ -11,6 +11,6 @@ export function autoActorPossession(names,preset,phase){const p=preset==='mounte
  const candidates=[];for(const v of verbs)candidates.push('driver_'+p+'_'+v,'actor_'+p+'_'+v,'player_'+p+'_'+v,p+'_driver_'+v,p+'_actor_'+v,'driver_'+v,'actor_'+v,'player_'+v,p+'_'+v,v+'_'+p);
  for(const candidate of candidates){const name=names.find(n=>!n.startsWith('RB_slot_')&&canon(n)===candidate);if(name)return name}return ''}
 export function resolveActorPossession(d,rig,phase,names){const list=Array.isArray(names)?names:Object.keys(names||{}),has=n=>list.includes(n),legacy=d.animations?.[phase]||d.preset+'_'+phase,old='RB_slot_'+legacy,explicit=actorClipChoice(d,rig,phase),automatic=autoActorPossession(list,d.preset,phase);
- const chosen=explicit?(has(explicit)?explicit:''):rig==='modular'?(has(old)?old:automatic):(automatic||(has(old)?old:''));
+ const chosen=explicit&&has(explicit)?explicit:rig==='modular'?(has(old)?old:automatic):(automatic||(has(old)?old:''));
  if(chosen)return {name:chosen,slot:chosen.startsWith('RB_slot_')?chosen.slice(8):legacy,hasClip:true};
  const idle=has('RB_slot_idle')?'RB_slot_idle':list.find(n=>canon(n)==='idle')||'';return {name:idle,slot:'idle',hasClip:false}}

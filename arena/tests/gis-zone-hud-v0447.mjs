@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {joinRings,inRing,zonesAt,createZoneTracker,zoneName,zoneQuery,decodeZones} from '../gis-zone-hud.mjs';
+const ring=[[0,0],[10,0],[10,10],[0,10],[0,0]],hole=[[3,3],[7,3],[7,7],[3,7],[3,3]];
+assert.deepEqual(joinRings([ring.slice(0,3),ring.slice(2).reverse()])?.length,1);
+assert.equal(joinRings([[[0,0],[1,0]]]),null);
+assert.equal(inRing(ring,2,2),true);assert.equal(inRing(ring,11,2),false);assert.equal(inRing(ring,0,5),true);
+const a={id:'1',name:'Pakis',level:7,outer:[ring],inner:[hole],bbox:[0,0,10,10],area:84},b={...a,id:'2',name:'Desa A',level:8,inner:[],area:100};
+assert.deepEqual(zonesAt([a,b],2,2,100).map(x=>x.id),['2','1']);assert.deepEqual(zonesAt([a,b],5,5,100).map(x=>x.id),['2']);assert.deepEqual(zonesAt([a,b],2,2,2),[]);
+const t=createZoneTracker();assert.equal(t.update('a'),false);assert.equal(t.update('a'),true);assert.equal(t.update('a'),false);assert.equal(t.update('b'),false);assert.equal(t.update('a'),false);assert.equal(t.update('b'),false);assert.equal(t.update('b'),true);t.reset();assert.equal(t.update('b'),false);
+const g={lat:-7.98,lon:112.65,size:1000};assert.equal(zoneName(a,g),'Kecamatan Pakis');assert.match(zoneQuery(g),/rel\(pivot\.a0\)/);
+const relation={type:'relation',id:5,tags:{boundary:'administrative',admin_level:'7',name:'Pakis'},members:[{type:'way',role:'outer',geometry:[{lat:-7.981,lon:112.649},{lat:-7.981,lon:112.651},{lat:-7.979,lon:112.651},{lat:-7.979,lon:112.649},{lat:-7.981,lon:112.649}]}]};
+assert.equal(zonesAt(decodeZones({elements:[relation]},g),0,0,g.size)[0].name,'Pakis');
+assert.throws(()=>decodeZones({remark:'timeout',elements:[]},g));
+console.log('GIS zone assertions passed');

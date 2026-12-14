@@ -1,0 +1,12 @@
+// Object rigs use exact bone names and hierarchy, not humanoid aliases.
+export function normalizeObjectAnimation(raw){const mode=['embedded','auto','manual'].includes(raw?.mode)?raw.mode:'auto',source=typeof raw?.source==='string'&&/^assets\/[\w .\-/]+\.glb$/i.test(raw.source)&&!raw.source.split('/').some(x=>x==='.'||x==='..')?raw.source:'';return {mode,...(source?{source}:{})}}
+export function rigCompatible(source,target){return !!source?.size&&source.size===target?.size&&[...source].every(([name,b])=>target.has(name)&&target.get(name).parent===b.parent)}
+const mul=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]],unit=q=>{const d=Math.hypot(...q);return d>1e-8?q.map(x=>x/d):[0,0,0,1]},inv=q=>[-q[0],-q[1],-q[2],q[3]],rotate=(q,v)=>mul(mul(q,[...v,0]),inv(q)).slice(0,3);
+export function relativeObjectValue(property,values,s,t){
+ if(property==='quaternion'){const basis=unit(mul(inv(unit(t.world)),unit(s.world))),delta=mul(inv(unit(s.q)),unit(values));return unit(mul(mul(unit(t.q),basis),mul(delta,inv(basis))))}
+ if(property==='position'){const basis=unit(mul(inv(unit(t.parentWorld)),unit(s.parentWorld))),delta=rotate(basis,values.map((x,i)=>x-s.position[i]));return t.position.map((x,i)=>x+delta[i])}
+ if(property==='scale')return t.scale.map((x,i)=>Math.abs(s.scale[i])>1e-8?x*values[i]/s.scale[i]:x);
+ return null
+}
+export function transferObjectClip(clip,source,target,parse){if(!rigCompatible(source,target)||!clip?.tracks?.length)return null;const tracks=[];for(const track of clip.tracks){let p;try{p=parse(track.name)}catch{return null}const name=p.objectName==='bones'?p.objectIndex:p.nodeName,property=p.propertyName,s=source.get(name),t=target.get(name),size=property==='quaternion'?4:['position','scale'].includes(property)?3:0;if(!s||!t||!size||track.getValueSize()!==size||p.propertyIndex!=null||(p.objectName&&p.objectName!=='bones'))return null;const copy=track.clone();copy.name=name+'.'+property;let previous=null;for(let i=0;i<copy.values.length;i+=size){let q=relativeObjectValue(property,Array.from(track.values.slice(i,i+size)),s,t);if(!q||q.some(x=>!Number.isFinite(x)))return null;if(property==='quaternion'&&previous&&q.reduce((v,x,j)=>v+x*previous[j],0)<0)q=q.map(x=>-x);copy.values.set(q,i);previous=q}tracks.push(copy)}return tracks}
+export function mergeObjectClips(embedded,shared){const seen=new Set();return [...embedded,...shared].filter(c=>!seen.has(c.name)&&seen.add(c.name))}

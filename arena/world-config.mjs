@@ -28,6 +28,9 @@ export const ACTOR_TYPES=['item','spawn','scene','npc','enemy','ai_spawner','rou
 export const AI_ACTOR_TYPES=['npc','enemy','ai_spawner'];
 export {CHARACTER_PARTS};
 export const MAX_AI_ACTORS=12;
+export const MAX_ITEM_DEFINITIONS=96;
+export const MAX_WORLD_LAYOUT_CHARS=192000;
+export function checkedWorldLayoutText(value){if(value.length>MAX_WORLD_LAYOUT_CHARS)throw Error('World layout exceeds '+(MAX_WORLD_LAYOUT_CHARS/1000)+' KB. Remove unused definitions or reduce authored detail.');return value}
 export const MAX_ROUTE_POINTS=32;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const num=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d;
@@ -69,8 +72,8 @@ export function normalizeActor(raw,arena=22){
  return {id:raw.id,type,...(id(raw.entityClassId)?{entityClassId:raw.entityClassId}:{}),name:text(raw.name,type,64)||type,defId:type==='item'?text(raw.defId,'',48):'',...(type==='item'&&id(raw.itemAttributeGroup)?{itemAttributeGroup:raw.itemAttributeGroup}:{}),...(type==='item'&&raw.itemOverrides&&Object.keys(raw.itemOverrides).length?{itemOverrides:normalizeItemOverrides(raw.itemOverrides,{kind:raw.itemOverrides.kind||(raw.itemOverrides.possession?'constraint':'consume')})}:{}),visual:type==='scene'?worldAsset(raw.visual):'',...(['scene','item','route'].includes(type)&&Object.keys(normalizeSmartPatch(raw.smartMaterial)).length?{smartMaterial:normalizeSmartPatch(raw.smartMaterial)}:{}),collision:type==='scene'&&raw.collision==='mesh'?'mesh':'off',position:p,rotation:vec(raw.rotation,[0,0,0],-360,360),scale:vec(raw.scale,[1,1,1],.01,50),...(AI_ACTOR_TYPES.includes(type)?{ai:normalizeAI(raw.ai,type)}:{}),...(type==='route'?{points:Array.isArray(raw.points)?raw.points.slice(0,MAX_ROUTE_POINTS).map(p=>vec(p,[0,0,0],-Math.max(1000,arena),Math.max(1000,arena))):[],closed:raw.closed===true,smooth:raw.smooth!==false,...(raw.generateArea===true?{generateArea:true}:{}),...(raw.road&&typeof raw.road==='object'?{road:normalizeRoad(raw.road)}:{}),...(raw.traffic&&typeof raw.traffic==='object'?{traffic:normalizeTraffic(raw.traffic,raw.road)}:{})}:{})};
 }
 export function normalizeWorldLayout(raw,c={}){
- if(typeof raw==='string'){try{raw=JSON.parse(raw)}catch{return null}}
- if(!raw||raw.schema!==WORLD_SCHEMA||!Array.isArray(raw.definitions)||!Array.isArray(raw.actors)||raw.definitions.length>24||raw.actors.length>64)return null;
+ if(typeof raw==='string'){try{raw=JSON.parse(checkedWorldLayoutText(raw))}catch{return null}}
+ if(!raw||raw.schema!==WORLD_SCHEMA||!Array.isArray(raw.definitions)||!Array.isArray(raw.actors)||raw.definitions.length>MAX_ITEM_DEFINITIONS||raw.actors.length>64)return null;
  const definitions=[],actors=[],defs=new Set(),ids=new Set();
  for(const d of raw.definitions){if(!id(d?.id)||defs.has(d.id))return null;defs.add(d.id);definitions.push(normalizeDefinition(d,c))}
  for(const a of raw.actors){const row=normalizeActor(a,c.arena??22);if(!row||ids.has(row.id)||row.type==='item'&&!defs.has(row.defId)||row.type==='route'&&row.points.length<2)return null;if(row.type==='item'&&row.itemOverrides){row.itemOverrides=normalizeItemOverrides(row.itemOverrides,definitions.find(d=>d.id===row.defId),c);if(!Object.keys(row.itemOverrides).length)delete row.itemOverrides}ids.add(row.id);actors.push(row)}
@@ -79,11 +82,11 @@ export function normalizeWorldLayout(raw,c={}){
  let gis,gisRef,junctionOverrides;try{junctionOverrides=normalizeJunctions(raw.junctionOverrides);if(raw.gisRef!==undefined){if(raw.kind==='lobby'||raw.gis!==undefined)return null;gisRef=normalizeGISRef(raw.gisRef)}if(raw.gis!==undefined){if(raw.kind==='lobby')return null;gis=normalizeGIS(raw.gis,raw.gis.size)}}catch{return null}const smartMaterials=normalizeSmartLibrary(raw.smartMaterials);let vehiclePresets=[];if(raw.vehiclePresets!==undefined)try{vehiclePresets=normalizeVehiclePresets(raw.vehiclePresets)}catch{return null}return {schema:WORLD_SCHEMA,definitions,actors,...(gis?{gis}:{}),...(gisRef?{gisRef}:{}),...(Object.keys(junctionOverrides).length?{junctionOverrides}:{}),...(raw.kind!=='lobby'&&raw.gisSettings?{gisSettings:storedGISSettings(raw.gisSettings)}:{}),...(vehiclePresets.length?{vehiclePresets}:{}),...(raw.kind!=='lobby'&&raw.areaConfig?{areaConfig:normalizeAreaConfig(raw.areaConfig)}:{}),...(Object.keys(smartMaterials).length?{smartMaterials}:{}),...(raw.kind==='lobby'?{kind:'lobby'}:{}),...(raw.floorEnabled===false?{floorEnabled:false}:{})}
 }
 export function serializeWorldLayout(raw,c={}){
- const d=normalizeWorldLayout(raw,c);if(!d)throw Error('World layout invalid (max 24 item definitions / 64 actors).');
+ if(typeof raw==='string')checkedWorldLayoutText(raw);const d=normalizeWorldLayout(raw,c);if(!d)throw Error('World layout invalid (max '+MAX_ITEM_DEFINITIONS+' item definitions / 64 actors).');
  if((d.gis||d.gisRef)&&c.arena!==undefined&&(d.gis||d.gisRef).size!==c.arena)throw Error('GIS capture size differs from arena. Restore arena size or undo capture.');
  if(d.kind!=='lobby'&&!d.actors.some(a=>a.type==='item')&&!runtimeItemActors(d,c).length)throw Error('World membutuhkan minimal satu Item untuk snapshot multiplayer.');
  if(!d.actors.some(a=>a.type==='spawn'))throw Error('Tambahkan minimal satu Spawn Point.');
- const s=JSON.stringify(d);if(s.length>24000)throw Error('World layout exceeds 24 KB. Kurangi actor/definition.');return s
+ return checkedWorldLayoutText(JSON.stringify(d))
 }
 export function blankArenaLayout(c={}){const arena=c.arena??22,definitions=ITEM_KINDS.filter(kind=>kind!=='constraint').map(kind=>({id:'item_'+kind,...itemDefaults(kind,c)})),actors=[normalizeActor({id:'spawn0',type:'spawn',name:'Player Spawn',position:[0,0,-arena*.22]},arena)];for(const [i,kind] of ['light','heavy','interact','consume'].entries())actors.push(normalizeActor({id:'test_'+kind,type:'item',name:'Test '+kind,defId:'item_'+kind,position:[(i-1.5)*arena*.12,0,arena*.18]},arena));return {schema:WORLD_SCHEMA,definitions,actors}}
 export function defaultWorldLayout(c={}){

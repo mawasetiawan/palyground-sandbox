@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {populationObservers,populationBudget,shouldRetire,canSpawnAt,localLaneSamples,renderRetireSince,stablePopulationKey} from '../population-stream-policy.mjs';
+const q={x:0,z:0,hp:100},far={x:4500,z:0,hp:100},road=[[-4990,0,0],[4990,0,0]];
+assert.equal(populationObservers({q,ai:{hp:100,aiSource:'npc'},dead:{hp:0}}).length,1);
+assert.deepEqual(populationBudget(1),{pedestrians:30,vehicles:10});assert.deepEqual(populationBudget(2),{pedestrians:60,vehicles:20});assert.deepEqual(populationBudget(12),{pedestrians:120,vehicles:40});
+const center=localLaneSamples(road,false,[q],5),edge=localLaneSamples(road,false,[far],5);
+assert(center.length>0);assert(edge.length>0);assert(edge.every(p=>Math.abs(p.x-far.x)<=125&&Math.abs(p.x-far.x)>=12));assert(center.every(p=>Math.abs(p.x)<126));assert(edge.every(p=>p.x>4300));
+assert.equal(new Set(edge.map(p=>p.slot)).size,edge.length);
+assert.equal(localLaneSamples(road,false,[{x:0,z:300}],5).length,0);
+assert(shouldRetire({x:0,z:0},[far]));assert(!shouldRetire({x:0,z:0},[far,q]));assert(!shouldRetire({x:0,z:0},[]));
+assert(!canSpawnAt({x:1,z:0},[q],[]));assert(canSpawnAt({x:20,z:0},[q],[]));assert(!canSpawnAt({x:20,z:0},[q],[{x:20.5,z:0,radius:1}],1));assert(!canSpawnAt({x:140,z:0},[q],[]));
+assert.deepEqual(renderRetireSince(null,false,1000),{since:1000,retire:false});assert(!renderRetireSince(1000,false,1899).retire);assert(renderRetireSince(1000,false,1900).retire);assert.deepEqual(renderRetireSince(1000,true,1800),{since:null,retire:false});
+assert.equal(stablePopulationKey('road'),stablePopulationKey('road'));assert.notEqual(stablePopulationKey('road'),stablePopulationKey('other'));

@@ -1,3 +1,4 @@
+const streamDefinitionCache=new WeakMap();
 import {normalizeReactiveAI,normalizeMumbles} from './reactive-ai-policy.mjs?v=0.4.59';
 import {normalizeBoundary,boundaryFor,insideBoundary,projectBoundary} from './world-boundary.mjs?v=0.4.50';
 import {normalizeObjectAnimation} from './object-animation-policy.mjs?v=0.4.47';
@@ -107,7 +108,7 @@ export function capturedLayout(world){
 export function worldFloorEnabled(world){return capturedLayout(world)?.floorEnabled!==false}
 const effectiveCache=new WeakMap();
 export function itemDefinition(world,o,c={}){
- const layout=capturedLayout(world);if(layout&&o?.streamRow)return effectiveItemDefinition(layout,o.streamRow,c)||itemDefaults(o.kind,c);if(layout&&o?.actorId){let map=effectiveCache.get(layout);const dataset=cachedGIS(layout.gisRef);if(!map||map.dataset!==dataset){map=new Map();for(const a of runtimeItemActors(layout,c))map.set(a.id,effectiveItemDefinition(layout,a,c));map.dataset=dataset;effectiveCache.set(layout,map)}const d=map.get(o.actorId);if(d)return d}
+ const layout=capturedLayout(world);if(layout&&o?.streamRow){let d=streamDefinitionCache.get(o.streamRow);if(!d){d=effectiveItemDefinition(layout,o.streamRow,c)||itemDefaults(o.kind,c);streamDefinitionCache.set(o.streamRow,d)}return d}if(layout&&o?.actorId){let map=effectiveCache.get(layout);const dataset=cachedGIS(layout.gisRef);if(!map||map.dataset!==dataset){map=new Map();for(const a of runtimeItemActors(layout,c))map.set(a.id,effectiveItemDefinition(layout,a,c));map.dataset=dataset;effectiveCache.set(layout,map)}const d=map.get(o.actorId);if(d)return d}
  const custom=o?.defId&&layout?.definitions.find(d=>d.id===o.defId);return custom||itemDefaults(o?.kind||'light',c)
 }
 export function itemActor(world,id){if(world?.items?.[id]?.streamRow)return world.items[id].streamRow;const layout=capturedLayout(world);if(!layout)return null;let rows=runtimeRowsCache.get(layout);const dataset=cachedGIS(layout.gisRef);if(!rows||rows.dataset!==dataset){let c={};try{c=JSON.parse(world.mapRules||'{}')}catch{}rows=runtimeItemActors(layout,c);rows.dataset=dataset;runtimeRowsCache.set(layout,rows)}return rows.find(a=>a.id===id)||null}

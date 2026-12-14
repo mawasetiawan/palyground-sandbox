@@ -50,6 +50,8 @@ function contacts(collider,p,r,h,previous){
  for(const t of collider.query(box)){const pair=closestSegmentTriangle(a,b,t),delta=sub(...pair),d=Math.sqrt(len2(delta));if(d>=r-SKIN)continue;let n;if(d>EPS)n=mul(delta,1/d);else{const mid=[previous.x,previous.y+h/2,previous.z];n=dot(t.normal,sub(mid,t.v[0]))>=0?t.normal:mul(t.normal,-1)}out.push({normal:n,depth:r-d,point:pair[1]})}
  return out.sort((a,b)=>b.depth-a.depth)
 }
+// Find a collision-free standing capsule on the local GIS surface without changing X/Z.
+export function projectTerrainCapsule(collider,x,z,y,r,h){r=Math.min(r,h/2);if(!Number.isFinite(y))return null;const base={x,y,z},at=Y=>({x,y:Y,z}),limit=Math.max(.55,r*.9),hits=Y=>contacts(collider,at(Y),r,h,base),wall=rows=>rows.some(c=>c.depth>.003&&c.normal[1]<=.55);let low=y-.1,high=y+limit;const upper=hits(high);if(upper.some(c=>c.depth>.003)||wall(upper))return null;const lower=hits(low);if(wall(lower)||!lower.some(c=>c.depth>.003&&c.normal[1]>.55))return null;for(let i=0;i<10;i++){const mid=(low+high)/2,rows=hits(mid);if(wall(rows))return null;if(rows.some(c=>c.depth>.003))low=mid;else high=mid}const q=at(high+.006);if(capsuleOverlap(collider,q,r,h)||!hits(q.y-.025).some(c=>c.normal[1]>.55))return null;return q}
 export function capsuleOverlap(collider,p,r,h){r=Math.min(r,h/2);return contacts(collider,p,r,h,p).some(c=>c.depth>.003)}
 // Stance changes keep X/Z fixed. A wider lower sphere needs a small rise on a slope;
 // shrinking needs the inverse adjustment. Only real walkable support authorizes either.

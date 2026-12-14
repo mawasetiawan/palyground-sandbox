@@ -1,0 +1,19 @@
+import {heightAt} from './world-gis.mjs?v=0.4.21';
+import {worldTerrain} from './gis-surface-policy.mjs?v=0.4.41';
+import {localPoint} from './possession-config.mjs?v=0.3.92';
+// Range uses the same ground-relative entry reference for human and AI. Keep the
+// vertical check: a pawn on a different floor cannot enter through a ceiling.
+export function vehicleEntryReference(w,o,d,row){const q=localPoint(o,row,d.approach),g=worldTerrain(w);if(!g||d.preset!=='vehicle'||Math.abs(q.x)>g.size/2||Math.abs(q.z)>g.size/2)return q;const y=heightAt(g,q.x,q.z);return Number.isFinite(y)?{...q,y:Math.max(q.y,y)}:q}
+export function entryDistance(p,q){return Math.hypot(p.x-q.x,(p.y||0)-q.y,p.z-q.z)}
+// Try the authored door side first, then bounded lateral alternatives, never the opposite door.
+export function findEntryStage(marker,center,angle,extent,radius,project,safe,transfer,seat){
+ const dx=marker.x-center.x,dz=marker.z-center.z,len=Math.hypot(dx,dz),vx=len>.01?dx/len:-Math.cos(angle),vz=len>.01?dz/len:Math.sin(angle),step=Math.max(.12,radius*.6),max=Math.min(16,extent+radius*2+1);
+ for(let offset=0;offset<=max;offset+=step)for(const side of [0,-1,1,-2,2]){
+  if(Math.abs(side)*step>Math.max(.7,radius*2))continue;
+  const q=project({x:marker.x+vx*offset-vz*side*step,y:marker.y,z:marker.z+vz*offset+vx*side*step});if(!q||!safe(q))continue;
+  if(transfer(q,marker)&&transfer(marker,seat))return {stage:q,via:marker};
+  // A buried marker must not prevent entry if the actual seat is safely accessible
+  // from the same side. The actual seat remains authored and is never adjusted.
+  if(transfer(q,seat))return {stage:q,via:q};
+ }return null
+}

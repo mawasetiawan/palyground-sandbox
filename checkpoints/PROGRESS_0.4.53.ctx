@@ -3,3 +3,6 @@ Base 76aac7313f25bddb472a79b103840b780f007bf4. Existing 10 km map extent and run
 
 ## r2 — adaptive retry refinement
 Remember split parent plans in same bounded session cache; retry resumes cached children without re-requesting the failed large parent. Preserve hidden attribution on non-GIS maps. 16 initial transformed checks passed using simulated requests and TextEncoder shim. Added native fixture, both new chunk fixture and previous provider/JSON/XML fixture passed 53 transformed assertions with browser API shims; no live network/browser test.
+
+## Release ACC — 2026-12-14
+PR #36 merged successfully at d689ecf2d2ff92faae23c83d7a012e4016fe5659. Candidate included in main. 53 transformed fixture assertions passed; live 10 km OSM capture, browser UI and Pages deployment unverified.

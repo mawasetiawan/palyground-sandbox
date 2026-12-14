@@ -33,7 +33,7 @@ export function buildGISAttributes(rows,nodes,terrain=null){
  // Parking anchors are off the asphalt on both sides, parallel to the driving lane.
  const gap=Math.max(8,t.spawn?.spacing||8),n=path.length>=4?Math.max(1,Math.floor(path.length/gap)):0;
  if(t.vehicleEnabled!==false)for(let i=0;i<n;i++){const s=(i+.5)*path.length/n,p=stationSample(path,s),a=stationSample(path,s-2),b=stationSample(path,s+2);if(a.ux*b.ux+a.uz*b.uz<.97||nearJ(p,4)||zebra.some(q=>dist(p,q)<7))continue;
- for(const lane of paths.vehicleLanes){const sign=lane.id==='left'?1:-1,nx=-p.uz*sign,nz=p.ux*sign,offset=half+2.3,q={id:row.id+':park:'+lane.id+':'+i,x:p.x+nx*offset,y:p.y,z:p.z+nz*offset,angle:lane.id==='left'?p.angle:p.angle+Math.PI,lane:lane.id,s,parking:true,nx,nz,offset,edgeX:p.x+nx*half,edgeZ:p.z+nz*half};if(roadHits(q,.35).length||nearJ(q,2)||terrain&&(Math.abs(q.x)>terrain.size/2||Math.abs(q.z)>terrain.size/2))continue;q.y=yAt(q);vehicle.push(q)}
+ for(const lane of paths.vehicleLanes){const sign=lane.id==='left'?1:-1,nx=-p.uz*sign,nz=p.ux*sign,offset=half+2.3,q={id:row.id+':park:'+lane.id+':'+i,x:p.x+nx*offset,y:p.y,z:p.z+nz*offset,angle:lane.id==='left'?p.angle:p.angle+Math.PI,lane:lane.id,s,parking:true,nx,nz,offset,edgeX:p.x+nx*half,edgeZ:p.z+nz*half};const anchor=[2.3,1.2,3.3,4.8,6.5].map(offset=>({...q,x:q.edgeX+nx*offset,z:q.edgeZ+nz*offset,offset:half+offset})).find(v=>!roadHits(v,.35).length&&!nearJ(v,2)&&(!terrain||Math.abs(v.x)<=terrain.size/2&&Math.abs(v.z)<=terrain.size/2));if(!anchor)continue;anchor.y=yAt(anchor);vehicle.push(anchor)}
  }
  paths.pedestrian.forEach((points,i)=>sampleLane(row.id+':'+i,points,Math.max(2,t.pedestrianSpawn?.spacing||3),false));
  byRoad.set(row.id,{vehicle,pedestrian,zebra,paths});

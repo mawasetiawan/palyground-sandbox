@@ -24,7 +24,7 @@ for(const [scale,rotation] of [[1,0],[2,90],[3,180]]){const f=setup(scale,rotati
  const f=setup();f.mount();for(let i=0;i<35;i++)f.step({pick:1,z:1});const e=f.exit();f.step({pick:2});for(let i=0;i<35;i++)f.step({pick:2});assert.ok(!f.p.possession);assert.ok(near(f.p,e));assert.equal(f.o.state,'ground');
 }
 {
- const f=setup();f.mount();const e=f.exit();Object.assign(f.q,e);assert.ok(releasePossession(f.w,'p',f.p,f.c));assert.ok(near(f.p,e));assert.equal(f.o.useBy,'');
+ const f=setup();f.mount();const e=f.exit();Object.assign(f.q,e);assert.ok(releasePossession(f.w,'p',f.p,f.c));assert.ok(!near(f.p,e));assert.ok(!pawnObstacle(f.w,f.p,f.c));assert.ok(Math.hypot(f.p.x-f.q.x,f.p.z-f.q.z)>=f.c.playerRadius*2-.001);assert.equal(f.o.useBy,'');
 }
 {
  const f=setup();f.mount();const e=f.exit();f.p.action='hit_reaction';f.p.actionUntil=99999;f.p.reactionAt=1000;assert.ok(releasePossession(f.w,'p',f.p,f.c));assert.ok(near(f.p,e));assert.equal(f.p.action,'hit_reaction');assert.equal(f.p.actionUntil,99999);
@@ -36,7 +36,7 @@ for(const [scale,rotation] of [[1,0],[2,90],[3,180]]){const f=setup(scale,rotati
  const f=setup();f.mount();assert.ok(removeRoomPlayer(f.w,'p',f.c));assert.equal(f.o.useBy,'');assert.ok(!f.w.players.p);
 }
 {
- const f=setup();f.mount();f.step({pick:2});const e=f.exit();Object.assign(f.q,e);for(let i=0;i<40&&f.p.possession;i++)f.step({pick:2});assert.ok(!f.p.possession);assert.ok(near(f.p,e));
+ const f=setup();f.mount();f.step({pick:2});const e=f.exit();Object.assign(f.q,e);for(let i=0;i<40&&f.p.possession;i++)f.step({pick:2});assert.ok(!f.p.possession);assert.ok(!pawnObstacle(f.w,f.p,f.c));assert.ok(Math.hypot(f.p.x-f.q.x,f.p.z-f.q.z)>=f.c.playerRadius*2-.001);
 }
 {
  const f=setup();f.mount();const old=f.c.arena;f.c.arena=1;assert.equal(releasePossession(f.w,'p',f.p,f.c),true);assert.equal(f.o.useBy,'');assert.equal(f.o.driveSpeed,0);assert.ok(!f.p.possession);assert.ok(near(f.p,f.exit()));f.c.arena=old;

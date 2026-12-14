@@ -1,3 +1,4 @@
+import {worldCollider,sweepMeshSphere} from './mesh-collision.mjs?v=0.3.20';
 import {capturedLayout,routeTrafficPaths,trafficRouteRows,itemDefinition} from './world-config.mjs?v=0.4.21';
 import {cachedGIS} from './world-gis-store.mjs?v=0.4.20';
 import {gisSettings,smoothGISRoad} from './gis-surface-policy.mjs?v=0.4.21';
@@ -112,16 +113,16 @@ export function chooseSmartLane(index,target,side,lookAhead,radius,speed=0){
  }
  return parallel&&(!join||join.distance>len)?parallel:join
 }
-export function smartTrafficCap(index,target,branch,reverse,center,speed,v,obstacles,radius,lookAhead){
- const max=reverse?v.reverseSpeed:v.maxSpeed,brake=Math.max(.1,v.brake||10),reach=Math.min(lookAhead,Math.max(5,speed*.8+speed*speed/(2*brake)+5)),front=Math.max(radius,v.wheelbase*.65),travel=reverse?-1:1;let cap=max,blocked=false;
- for(let d=0;d<=reach;d+=1){const p=pathPoint(index,target,d,reverse,branch);if(!p)break;for(const b of obstacles){if(Math.abs(b.y-p.y)>2.5)continue;const t=clamp(d/Math.max(1,Math.abs(speed)),0,1),x=b.x+(b.vx||0)*t,z=b.z+(b.vz||0)*t,side=Math.hypot(x-p.x,z-p.z),clear=radius+b.radius+.25;if(side>clear)continue;
+export function smartTrafficCap(index,target,branch,reverse,center,speed,v,obstacles,radius,lookAhead,staticProbe=null){
+ const max=reverse?v.reverseSpeed:v.maxSpeed,brake=Math.max(.1,v.brake||10),reach=Math.min(lookAhead,Math.max(5,speed*.8+speed*speed/(2*brake)+5)),front=Math.max(radius,v.wheelbase*.65),travel=reverse?-1:1;let cap=max,blocked=false,prior=null;
+ for(let d=0;d<=reach;d+=1){const p=pathPoint(index,target,d,reverse,branch);if(!p)break;if(staticProbe&&prior&&staticProbe(prior,p)){const gap=Math.max(0,d-front-1.5-speed*.25);cap=Math.min(cap,Math.sqrt(2*brake*.6*gap));blocked=true}prior=p;for(const b of obstacles){if(Math.abs(b.y-p.y)>2.5)continue;const t=clamp(d/Math.max(1,Math.abs(speed)),0,1),x=b.x+(b.vx||0)*t,z=b.z+(b.vz||0)*t,side=Math.hypot(x-p.x,z-p.z),clear=radius+b.radius+.25;if(side>clear)continue;
   if(d===0){const forward=((b.x-center.x)*Math.sin(target.yaw)+(b.z-center.z)*Math.cos(target.yaw))*travel;if(forward<-.25)continue}
   const gap=Math.max(0,d-front-b.radius-1.1-speed*.25),leader=Math.max(0,((b.vx||0)*Math.sin(p.yaw)+(b.vz||0)*Math.cos(p.yaw))*travel);cap=Math.min(cap,Math.sqrt(leader*leader+2*brake*.6*gap));blocked=true
  }}
  return {cap,blocked}
 }
 function obstaclesFor(w,o,driverId,c){const out=[];for(const [id,p] of Object.entries(w.players||{}))if(id!==driverId&&p.hp>0&&!p.possession)out.push({x:p.x,y:p.y||0,z:p.z,radius:c?.playerRadius||.38,vx:0,vz:0});for(const other of Object.values(w.items||{})){if(other===o||other.state!=='ground'&&other.state!=='possessed'&&other.state!=='reserved')continue;const d=itemDefinition(w,other,c||{});if(other.kind==='interact')continue;out.push({x:other.x,y:other.y||0,z:other.z,radius:Math.max(.2,other.kind==='constraint'?d?.possession?.radius||.85:d?.hitRadius||.3),vx:other.vx||0,vz:other.vz||0})}return out}
-export function smartSelection(index,p,heading,reverse,input,v,cfg,state={},dt=.05,speed=0,obstacles=[],radius=.85){
+export function smartSelection(index,p,heading,reverse,input,v,cfg,state={},dt=.05,speed=0,obstacles=[],radius=.85,staticProbe=null){
  const target0=nearestAssist(index,p,heading,cfg.radius,state.key||'',!!state.key),destination=!reverse&&!target0&&state.branch?nearestAssist(index,p,heading,cfg.radius,state.branch.key,true):null,target=target0||destination||(!state.key?nearestAssist(index,p,heading,cfg.radius):null);if(!target)return null;if(destination)state={...state,key:destination.key,branch:null,queued:null};
  const max=reverse?v.reverseSpeed:v.maxSpeed,lookAhead=clamp(Math.max(cfg.lookAhead,Math.abs(speed)*1.25+speed*speed/(2*Math.max(.1,v.brake))),cfg.radius+2,100),dynamic={...cfg,lookAhead},side=reverse?0:Math.abs(input.x||0)>.25?-Math.sign(input.x):0;
  let locked=target,branch=reverse?null:state.branch||null,queued=reverse?null:state.queued||null,held=side?side===state.side?(state.held||0)+dt:dt:0;
@@ -132,7 +133,7 @@ export function smartSelection(index,p,heading,reverse,input,v,cfg,state={},dt=.
   else if(!branch.laneChange&&progress>Math.max(5,cfg.radius*2)){branch=null;queued=null}
  }
  if(queued&&!branch){const tr=index.tracks.get(locked.key),distance=queued.laneChange?0:queued.joinAlong-locked.along;
-  if(!tr||!queued.laneChange&&distance< -1)queued=null;else {const q=queued.laneChange?{...queued,joinAlong:locked.along,along:nearestAssist(index,p,heading,cfg.radius+5,queued.key,true)?.along??queued.along,distance:0}:{...queued,distance:Math.max(0,distance)},safety=smartTrafficCap(index,locked,q,false,p,Math.abs(speed),v,obstacles,radius,lookAhead);
+  if(!tr||!queued.laneChange&&distance< -1)queued=null;else {const q=queued.laneChange?{...queued,joinAlong:locked.along,along:nearestAssist(index,p,heading,cfg.radius+5,queued.key,true)?.along??queued.along,distance:0}:{...queued,distance:Math.max(0,distance)},safety=smartTrafficCap(index,locked,q,false,p,Math.abs(speed),v,obstacles,radius,lookAhead,staticProbe);
    // Check the target lane behind and beside the car as well, not just its future path.
    const dest=pointOnAssist(index,q.key,q.along),gap=obstacles.some(b=>dest&&Math.abs(b.y-dest.y)<2.5&&Math.hypot(b.x-dest.x,b.z-dest.z)<radius+b.radius+Math.max(2,Math.abs(speed)*.5));
    if(!safety.blocked&&!gap){branch=q;queued=null}
@@ -141,8 +142,8 @@ export function smartSelection(index,p,heading,reverse,input,v,cfg,state={},dt=.
  // Continue straight onto a connected lane at a segment boundary.
  if(!reverse&&!branch){const tr=index.tracks.get(locked.key);if(tr&&!tr.closed&&tr.length-locked.along<Math.max(1,cfg.radius*.4)){const end=pointOnAssist(index,locked.key,tr.length);let next=null;for(const s of nearby(index,end,2)){if(s.key===locked.key)continue;const q=projection(s,end);if(q.d<1.8&&Math.abs(delta(end.yaw,q.yaw))<.6&&Math.abs(q.y-end.y)<1.2&&(!next||q.d<next.d))next=q}if(next){branch={key:next.key,along:next.along,joinAlong:tr.length,distance:Math.max(0,tr.length-locked.along),turn:delta(end.yaw,next.yaw)}}}}
  const look=clamp((v.wheelbase||2.4)*.8+Math.abs(speed)*.4,1.2,Math.max(1.2,cfg.radius)),q=pathPoint(index,locked,look,reverse,branch)||locked,travelHeading=heading+(reverse?Math.PI:0),error=delta(travelHeading,Math.atan2(q.x-p.x,q.z-p.z)),distance=Math.max(.6,Math.hypot(q.x-p.x,q.z-p.z)),steer=clamp(Math.atan((reverse?-1:1)*2*(v.wheelbase||2.4)*Math.sin(error)/distance),-(v.steerAngle||32)*rad,(v.steerAngle||32)*rad);
- const forecast=forecastAssist(index,locked,branch,reverse,v,dynamic,speed),traffic=smartTrafficCap(index,locked,branch,reverse,p,Math.abs(speed),v,obstacles,radius,lookAhead),tr=index.tracks.get(locked.key),remain=reverse?locked.along:tr.length-locked.along,terminal=!tr.closed&&!branch?Math.sqrt(2*Math.max(.1,v.brake)*.7*Math.max(0,remain-.6)):max,cap=Math.min(cfg.autoBrake?forecast.speedCap:max,traffic.cap,terminal);
- const blocked=candidate?smartTrafficCap(index,locked,candidate,false,p,Math.abs(speed),v,obstacles,radius,lookAhead).blocked:false;
+ const forecast=forecastAssist(index,locked,branch,reverse,v,dynamic,speed),traffic=smartTrafficCap(index,locked,branch,reverse,p,Math.abs(speed),v,obstacles,radius,lookAhead,staticProbe),tr=index.tracks.get(locked.key),remain=reverse?locked.along:tr.length-locked.along,terminal=!tr.closed&&!branch?Math.sqrt(2*Math.max(.1,v.brake)*.7*Math.max(0,remain-.6)):max,cap=Math.min(cfg.autoBrake?forecast.speedCap:max,traffic.cap,terminal);
+ const blocked=candidate?smartTrafficCap(index,locked,candidate,false,p,Math.abs(speed),v,obstacles,radius,lookAhead,staticProbe).blocked:false;
  return {key:locked.key,target:locked,branch,queued,side,held,pending:held>=.12?candidate:null,left,right,blocked,steer,blend:1,gain:1,speedCap:cap,reason:traffic.cap<max?'traffic':terminal<max?'end':forecast.reason,reverse,lookAhead}
 }
 // Smart mode owns steering. A/D are selectors, never raw steering; release Shift restores manual.
@@ -151,7 +152,8 @@ export function applyDriveAssist(w,o,d,inp,dt,actions={},driverId=null,c={}){
  if(!held){locks.delete(o);delete o.assistGuide;return inp}
  const v=d.vehicle,reverse=(o.driveSpeed||0)<-.02||inp.vehicleReverse===true||(inp.z||0)<-.02,heading=o.angle||0,p=vehicleCenter(o,o.vehiclePivot||[0,0,0]),previous=locks.get(o)||{},speed=Math.hypot(o.vx||0,o.vz||0),base={...inp,x:0,assistBlend:1,assistSteer:0};
  if(o.grounded===false||o.impactLock>0){delete o.assistGuide;return {...base,z:0,assistSpeedCap:0,assistBrake:true}}
- const plan=smartSelection(indexFor(capturedLayout(w)),p,heading,reverse,inp,v,cfg,previous,dt,speed,obstaclesFor(w,o,driverId,c),d.radius||.85);
+ const collider=worldCollider(w),walls=collider&&Object.hasOwn(collider,'vehicleObstacles')?collider.vehicleObstacles:collider,probeRadius=clamp((d.radius||.85)*.65,.2,.6),staticProbe=walls?.count?(a,b)=>{const y=probeRadius+.3,hit=sweepMeshSphere(walls,[a.x,a.y+y,a.z],[b.x,b.y+y,b.z],probeRadius);return !!hit&&(!hit.trace||hit.trace.normal[1]<.55)}:null;
+ const plan=smartSelection(indexFor(capturedLayout(w)),p,heading,reverse,inp,v,cfg,previous,dt,speed,obstaclesFor(w,o,driverId,c),d.radius||.85,staticProbe);
  if(!plan){delete o.assistGuide;return {...base,z:0,assistSpeedCap:0,assistBrake:true}}
  o.assistActive=true;
  let cruise=!!previous.cruise;if(inp.vehicleBrake||reverse||!cfg.cruise)cruise=false;else if((inp.z||0)>.05)cruise=true;

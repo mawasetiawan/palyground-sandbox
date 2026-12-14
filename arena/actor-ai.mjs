@@ -6,7 +6,7 @@ import {vehicleAIInput,resetVehicleAI} from './vehicle-route-ai.mjs?v=0.4.07';
 import {isTargetable,canConsumeEffects} from './actor-effect-policy.mjs?v=0.3.46';
 import {activeEffect} from './actor-effects.mjs?v=0.3.44';
 // Host-owned AI controllers: issue the same inputs as human players.
-import {CHARACTER_PARTS,MAX_AI_ACTORS,itemDefinition,capturedLayout,routeSamples,routeTrafficPaths} from './world-config.mjs?v=0.3.56';
+import {CHARACTER_PARTS,MAX_AI_ACTORS,itemDefinition,capturedLayout,routeSamples,routeTrafficPaths,trafficRouteRows} from './world-config.mjs?v=0.3.56';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),memory=new WeakMap();
 function hash(s){let n=2166136261;for(const ch of String(s))n=Math.imul(n^ch.charCodeAt(0),16777619);return n>>>0}
 function rng(seed){let n=seed>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}}
@@ -25,7 +25,7 @@ export function provokeNPC(w,p,attacker,c,now){if(p.actorType!=='npc'||!p.hp||!a
 
 // Cache immutable captured-layout lanes once per map; they are world-space and directional.
 const roadRouteCache=new WeakMap();
-export function roadRouteCandidates(layout){if(!layout)return [];if(!roadRouteCache.has(layout)){const rows=[];for(const row of [...(layout.actors||[]),...(cachedGIS(layout.gisRef)?.roads||[])]){if(row.type!=='route'||!row.road?.enabled||row.road.lanes===false&&!row.traffic)continue;const lanes=routeTrafficPaths(row).pedestrian;lanes.forEach((points,i)=>{if(row.closed&&points.length>2)points=points.slice(0,-1);rows.push({id:row.id,lane:row.id+':'+i,points,closed:row.closed})})}roadRouteCache.set(layout,rows)}return roadRouteCache.get(layout)}
+export function roadRouteCandidates(layout){if(!layout)return [];if(!roadRouteCache.has(layout)){const rows=[];for(const row of trafficRouteRows(layout)){if(row.type!=='route'||!row.road?.enabled||row.road.lanes===false&&!row.traffic)continue;const lanes=routeTrafficPaths(row).pedestrian;lanes.forEach((points,i)=>{if(row.closed&&points.length>2)points=points.slice(0,-1);rows.push({id:row.id,lane:row.id+':'+i,points,closed:row.closed})})}roadRouteCache.set(layout,rows)}return roadRouteCache.get(layout)}
 export function nearestRoadLane(layout,p,profile,c,exclude=''){let best=null;const edge=c.arena/2-c.playerRadius;for(const row of roadRouteCandidates(layout)){if(profile.routeId&&row.id!==profile.routeId||row.lane===exclude)continue;for(let i=0;i<row.points.length-(row.closed?0:1);i++){const [x,y,z]=row.points[i],d=Math.hypot(p.x-x,p.z-z);if(Math.abs(x)>edge||Math.abs(z)>edge||Math.abs((p.y||0)-y)>=1||d>profile.routeJoinRadius)continue;if(!best||d<best.d)best={...row,i,d,dir:1,remaining:row.points.length}}}return best}
 
 export function aiInput(w,id,p,c,now,probe=null){const profile=aiProfile(w,p),base={conn:'ai:'+id,at:now,seq:w.tick||0,pick:p.pick||0,hit:p.hit||0,throw:p.throw||0,jump:p.jump||0,dash:p.dash||0,flyUp:false,flyDown:false,prone:false,x:0,z:0,charging:false,walk:false};if(!profile||w.phase!=='playing')return base;const driving=vehicleAIInput(w,id,p,c,profile,base,now,probe);if(driving)return driving;let s=memory.get(p);if(!s){s={random:rng(hash(id)),next:0,goal:null,patrol:0,chargeAt:null,side:1,route:null,seenInteractions:new Map(),output:{x:0,z:0,walk:false,aim:null}};memory.set(p,s)}

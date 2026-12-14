@@ -1,4 +1,4 @@
-import {gisSettings,drapeGIS,smoothGISRoad} from './gis-surface-policy.mjs?v=0.4.20';
+import {gisSettings,drapeGIS,smoothGISRoad,gisRoadProfile} from './gis-surface-policy.mjs?v=0.4.20';
 import {heightAt} from './world-gis.mjs?v=0.4.16';
 import * as THREE from 'three';
 import {routeSamples} from './world-config.mjs?v=0.3.56';
@@ -6,7 +6,7 @@ import {buildRoadNetwork} from './road-network.mjs?v=0.3.64';
 import {resolveSmartProfile} from './smart-material-policy.mjs?v=0.3.56';
 import {applySmartMaterial,releaseSmartMaterial} from './smart-material.mjs?v=0.3.56';
 import {repositoryVersionedUrl} from './asset-library.mjs?v=0.3.55';
-export function roadInputs(layout){return (layout?.actors||[]).filter(r=>r.type==='route'&&r.road?.enabled).map(r=>({id:r.id,road:layout?.gis&&r.id.startsWith('gisroad_')&&!r.id.includes('_c')?{...r.road,width:Math.max(.5,Math.min(15,r.road.width*gisSettings(layout.gisSettings).roadWidth))}:r.road,closed:r.closed,points:layout?.gis&&r.id.startsWith('gisroad_')?(r.id.includes('_c')?r.points:smoothGISRoad(r.points.map(p=>routeSamples({...r,points:[p,p],closed:false,smooth:false},true)[0]),layout.gis,layout.gisSettings)):routeSamples(r,true)}))}
+export function roadInputs(layout){return (layout?.actors||[]).filter(r=>r.type==='route'&&r.road?.enabled).map(r=>({id:r.id,road:layout?.gis&&r.id.startsWith('gisroad_')&&!r.id.includes('_c')?gisRoadProfile(r.road,layout.gisSettings):r.road,closed:r.closed,points:layout?.gis&&r.id.startsWith('gisroad_')?(r.id.includes('_c')?r.points:smoothGISRoad(r.points.map(p=>routeSamples({...r,points:[p,p],closed:false,smooth:false},true)[0]),layout.gis,layout.gisSettings)):routeSamples(r,true)}))}
 export function createRoadVisuals(parent,prepareShadows,{guides=false,lazyGIS=false,onError=()=>{}}={}){
  const group=new THREE.Group();group.name='Generated Roads';parent.add(group);const entries=new Map(),pending=new Map(),frustum=new THREE.Frustum(),matrix=new THREE.Matrix4();let currentLayout=null,key='',error='',disposed=false;
  function clear(){for(const entry of entries.values()){entry.alive=false;releaseSmartMaterial(entry.surface);entry.root.removeFromParent();const materials=new Set(entry.originals),geometry=new Set();entry.root.traverse(o=>{if(o.geometry)geometry.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m)});for(const g of geometry)g.dispose();for(const m of materials)m.dispose();entry.texture?.dispose()}entries.clear();pending.clear();group.clear()}

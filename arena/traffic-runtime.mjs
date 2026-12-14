@@ -1,7 +1,7 @@
 import {supportVehicle} from './vehicle-terrain-pose.mjs?v=0.4.22';
 import {worldTerrain} from './gis-surface-policy.mjs?v=0.4.20';
 import {constraintShape} from './constraint-physics.mjs?v=0.4.20';
-import {capturedLayout,itemDefinition,itemActor} from './world-config.mjs?v=0.4.11';
+import {capturedLayout,itemDefinition,itemActor,trafficRouteRows} from './world-config.mjs?v=0.4.11';
 import {trafficTier,normalizeTrafficLOD} from './route-traffic-policy.mjs?v=0.4.11';
 import {vehicleCenter} from './vehicle-pivot.mjs?v=0.4.06';
 import {constraintPivot} from './constraint-physics.mjs?v=0.4.09';
@@ -9,7 +9,7 @@ import {resetVehicleDynamics} from './vehicle-dynamics.mjs?v=0.3.95';
 import {scaledVehiclePossession} from './possession-config.mjs?v=0.3.92';
 // Empty traffic stays parked. Occupied AI traffic keeps simulation LOD, excluding its own driver from wake radius.
 const cache=new WeakMap();
-export function stepTraffic(w,c,dt,now,collider,floor){if(w.phase!=='playing'||!(dt>0))return;const layout=capturedLayout(w);let routes=layout&&cache.get(layout);if(!routes){routes=new Map((layout?.actors||[]).filter(r=>r.type==='route').map(r=>[r.id,r]));if(layout)cache.set(layout,routes)}const actors=Object.values(w.players||{}).filter(p=>p.hp>0);
+export function stepTraffic(w,c,dt,now,collider,floor){if(w.phase!=='playing'||!(dt>0))return;const layout=capturedLayout(w);let routes=layout&&cache.get(layout);if(!routes){routes=new Map(trafficRouteRows(layout).map(r=>[r.id,r]));if(layout)cache.set(layout,routes)}const actors=Object.values(w.players||{}).filter(p=>p.hp>0);
  for(const [id,o] of Object.entries(w.items||{})){if(!o.trafficRoute)continue;if(o.exitBraking){o.trafficActive=false;o.trafficLOD=2;continue}const def=itemDefinition(w,o,c),d=def.possession,row=itemActor(w,o.actorId);if(d?.preset!=='vehicle')continue;
  const driver=w.players?.[o.useBy],occupied=o.state==='possessed'&&driver?.aiSource&&driver.hp>0&&driver.possession?.phase==='active'&&driver.possession.itemId===id;if(!occupied&&(o.state!=='ground'||o.useBy)){o.trafficActive=false;o.trafficLOD=2;continue}
  const scaled=scaledVehiclePossession(d,row),terrain=worldTerrain(w);if(terrain&&!occupied)supportVehicle(terrain,o,constraintShape(w,id,o),scaled);const pivot=o.vehiclePivot||constraintPivot(w,id,o,d),center=vehicleCenter(o,pivot);o.vehiclePivot=pivot;

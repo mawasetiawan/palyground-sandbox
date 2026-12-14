@@ -3,3 +3,6 @@ Base 459c5437eeeca7926c58699c6c688fb4c325d8a3. Object rig shared clips now conve
 
 ## r2 — validation and visual safety
 Reject invalid serialized guide points and stale unpossessed pending failures, show pending path while reserved vehicle is displaced by impact, preserve quaternion sign continuity and reject singular hips target basis. Added pure proportion, object track, guide expiry and RB1 round-trip regression fixture. 48 transformed fixture assertions passed across new proportion/entry guide, old object animation and old animation compatibility suites. Verified 2x length ratio, parent scale cancellation, rotated and nonuniform parent basis, singular basis rejection, rest pose and source track preservation, extra target bones, incompatible tracks, guide quantization/cap/expiry, duplicate suppression, exact failure bubble and RB1 serialization round trip. No native Three.js GLB playback or actual browser multiplayer tests. Pending ACC.
+
+## Release ACC — 2026-12-14
+User approved r2. PR #38 merged successfully at dd8a12cd6ab4debad832e617c3c1ea86fdd80d0e. Candidate included in main, no merge conflict. Native Three.js GLB playback, live browser multiplayer, automatic alternative door selection (not implemented), and Pages deployment remain unverified or outside scope.

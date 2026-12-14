@@ -1,0 +1,7 @@
+{
+  "schema": "roundbox.animation-slot/1",
+  "slot": "hit_crouch",
+  "glb": "assets/library/model/animation.hit_crouch/90e3c85d-0447-4ecf-8c6e-1e88b31153a2-hit_crouch.glb",
+  "clip": "Animation",
+  "action": "hit_crouch"
+}

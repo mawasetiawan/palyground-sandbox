@@ -8,7 +8,7 @@ export function speedometerMarkup(id='rb3-speed-'+(++serial)){
 }
 export function speedometerState(car,vehicle,shownSpeed){
  const speed=Number.isFinite(shownSpeed)?Math.max(0,shownSpeed):0,reverse=!!car?.gearReverse||(car?.driveSpeed||0)<-.05,max=(car?.driveSpeed||0)<0?vehicle?.reverseSpeed:vehicle?.maxSpeed;
- return {speed:String(Math.round(speed*3.6)),fill:(Math.max(0,Math.min(100,speed/Math.max(.1,Number(max)||.1)*100))).toFixed(2)+' 100',gear:String(gearNumber(car)),reverse,mode:car?.gearAuto?'AUTO':'MANUAL'};
+ return {speed:String(Math.round(speed*3.6)),fill:(Math.max(0,Math.min(100,speed/Math.max(.1,Number(max)||.1)*100))).toFixed(2)+' 100',gear:String(gearNumber(car)),reverse,mode:car?.assistHeld?'SMART':car?.gearAuto?'AUTO':'MANUAL'};
 }
 export function bindSpeedometer(element){
  element.innerHTML=speedometerMarkup();

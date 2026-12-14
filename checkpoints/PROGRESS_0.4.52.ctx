@@ -3,3 +3,6 @@ Base 89c05401f607465251ca1039331b0a446ec047d2. Direct second orthographic camera
 
 ## r2 — render budget and regression fixture
 Source and marker collection deferred until the configured minimap refresh, skipped entirely when hidden; no per-game-frame vehicle/actor iteration. Proxy construction reuses flat material without allocating unused default materials. Studio scale label reflects configured view width. Dedicated renderer disposes context on shutdown or render failure. Native policy fixture added; 30 transformed policy, HUD serialization and static wiring assertions passed. Native fixture and live GPU/browser not executed.
+
+## Release ACC — 2026-12-14
+User approved r2. PR #35 merged successfully at 5a3391b86883d02f5abbab6a4dc58b12c5ac7157. Candidate included in main; no merge conflict. Main inventory and Pearl-Sprint changes preserved. Live WebGL/browser performance, GIS streamed coverage and Pages deployment remain unverified.

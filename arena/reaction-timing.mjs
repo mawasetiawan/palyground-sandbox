@@ -10,6 +10,7 @@ export async function resolveReactionTiming(cfg){
  // Use the same cached verified inventory as avatar loading if GitHub is unavailable.
  try{await refreshLibrary(true)}catch(e){console.warn('Roundbox reaction inventory refresh:',e)}
  const published=repositoryAnimationSlots(),playback=playbackSettings(cfg.animationPlayback),profiles={};let legacy=null;
+ if(!['hit_reaction',...HIT_SLOTS].some(id=>published[id]))return null;
  const {loadGLB}=await import('./avatar.mjs?v=0.3.56');
  for(const id of ['hit_reaction',...HIT_SLOTS]){const slot=published[id];if(!slot)continue;const g=await loadGLB(slot.glb),clip=g?.animations.find(c=>c.name===slot.clip),t=reactionTiming(clip?.duration,playbackRule(playback,id).rate);if(!t)throw Error(id+' clip invalid; publish a valid Action.');if(id==='hit_reaction')legacy=t;else profiles[id]=t}
  return legacy||Object.keys(profiles).length?{...(legacy||{}),profiles}:null

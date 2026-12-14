@@ -1,3 +1,4 @@
+import {gisSettings} from './gis-surface-policy.mjs?v=0.4.20';
 import * as THREE from 'three';
 import {chunkPlan,terrainStep} from './world-gis-dataset.mjs?v=0.4.17';
 import {loadGIS} from './world-gis-store.mjs?v=0.4.17';
@@ -13,29 +14,29 @@ export function createGISStream(parent,prepare,{onError=()=>{},editor=false}={})
  function drop(id){const e=live.get(id);if(!e)return;e.roads?.dispose();e.areas?.dispose();e.mesh.geometry.dispose();e.root.removeFromParent();live.delete(id)}
  function clear(){generation++;for(const id of [...live.keys()])drop(id);dataset=null;plan=[];loading=false;firstReady=false;error=''}
  function fail(message){error=String(message);onError(error)}
- function sync(doc,force=false){const next=JSON.stringify([doc?.gisRef||null,doc?.areaConfig||null,doc?.smartMaterials||null]);if(!force&&next===key)return;key=next;clear();layout=doc;if(!doc?.gisRef||disposed)return;const gen=generation;loading=true;
- loadGIS(doc.gisRef,{retry:force}).then(d=>{if(disposed||gen!==generation)return;dataset=d;const max=Math.max(...d.gis.heights)/10;plan=chunkPlan(d).map(c=>({...c,box:new THREE.Box3(new THREE.Vector3(c.bounds[0]-8,-1,c.bounds[1]-8),new THREE.Vector3(c.bounds[2]+8,max+12,c.bounds[3]+8))}));loading=false}).catch(e=>{if(!disposed&&gen===generation){loading=false;fail(e.message)}})
+ function sync(doc,force=false){const next=JSON.stringify([doc?.gisRef||null,doc?.areaConfig||null,doc?.smartMaterials||null,doc?.gisSettings||null]);if(!force&&next===key)return;key=next;clear();layout=doc;if(!doc?.gisRef||disposed)return;const gen=generation;loading=true;
+ loadGIS(doc.gisRef,{retry:force}).then(d=>{if(disposed||gen!==generation)return;dataset=d;const options=gisSettings(doc.gisSettings);material.color.set(options.terrainColor);const max=Math.max(...d.gis.heights)/10;plan=chunkPlan(d,options).map(c=>({...c,box:new THREE.Box3(new THREE.Vector3(c.bounds[0]-8,-1,c.bounds[1]-8),new THREE.Vector3(c.bounds[2]+8,max+12,c.bounds[3]+8))}));loading=false}).catch(e=>{if(!disposed&&gen===generation){loading=false;fail(e.message)}})
  }
  function geometry(c,step){const geo=new THREE.BufferGeometry(),p=terrainTriangles(dataset.gis,c.x,c.z,c.cells,step).flat(2);geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));geo.computeVertexNormals();geo.computeBoundingSphere();return geo}
  function build(c,step){const root=new THREE.Group();root.name='GIS chunk '+c.id;const mesh=new THREE.Mesh(geometry(c,step),material);mesh.userData.gisTerrain=true;root.add(mesh);group.add(root);prepare?.(mesh,{cast:false});const e={root,mesh,step,roads:null,areas:null,lastSeen:performance.now(),detail:false};live.set(c.id,e);return e}
  function detail(c,e,enable){
  if(enable===e.detail)return;
  if(!enable){e.roads?.dispose();e.areas?.dispose();e.roads=e.areas=null;e.detail=false;return}
- const cfg={actors:c.roads,gis:{...dataset.gis,buildings:c.buildings},areaConfig:layout.areaConfig,smartMaterials:layout.smartMaterials};
+ const options=gisSettings(layout.gisSettings),cfg={actors:options.roads?c.roads:[],gis:{...dataset.gis,buildings:options.areas?c.buildings:[]},gisSettings:options,areaConfig:layout.areaConfig,smartMaterials:layout.smartMaterials};
  e.roads=createRoadVisuals(e.root,prepare,{lazyGIS:true,onError:fail});e.roads.sync(cfg);
  e.areas=createAreaVisuals(e.root,prepare,{editor,lazyGIS:true,onError:fail});e.areas.sync(cfg,dataset.gis.size);e.detail=true
  }
  function updateCamera(camera,{editor=false}={}){
  if(!dataset||disposed)return;camera.updateMatrixWorld();frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
- const now=performance.now(),range=editor?Math.max(400,camera.position.length()+dataset.gis.size):200;
+ const options=gisSettings(layout.gisSettings),detailRange=editor?Math.max(450,options.detailDistance):options.detailDistance,now=performance.now(),range=editor?Math.max(400,camera.position.length()+dataset.gis.size):Math.max(200,detailRange+40);
  const visible=plan.map(c=>({c,d:c.box.distanceToPoint(camera.position)})).filter(({c,d})=>d<=range&&frustum.intersectsBox(c.box)).sort((a,b)=>a.d-b.d);
  const wanted=new Set(visible.map(v=>v.c.id));for(const [id,e] of live){e.root.visible=wanted.has(id);if(!e.root.visible&&now-e.lastSeen>1500)drop(id)}
  let builds=0,detailBuilds=0,changes=0,areaBudget=12;
- for(const {c,d} of visible){let e=live.get(c.id);const step=terrainStep(d,e?.step||1);if(!e){if(builds>=1)continue;e=build(c,step);builds++}e.lastSeen=now;e.root.visible=true;
+ for(const {c,d} of visible){let e=live.get(c.id);const step=d<detailRange?1:terrainStep(d,e?.step||1);if(!e){if(builds>=1)continue;e=build(c,step);builds++}e.lastSeen=now;e.root.visible=true;
  if(step!==e.step&&changes<2){const next=geometry(c,step);e.mesh.geometry.dispose();e.mesh.geometry=next;e.step=step;changes++}
- const show=d<(editor?450:160);if(!show&&e.detail)detail(c,e,false);else if(show&&!e.detail&&detailBuilds<1){detail(c,e,true);detailBuilds++}e.roads?.updateCamera(camera);if(e.areas&&areaBudget>0)areaBudget-=e.areas.updateCamera(camera,areaBudget);
+ const show=d<detailRange&&e.step===1;if(!show&&e.detail)detail(c,e,false);else if(show&&!e.detail&&detailBuilds<1){detail(c,e,true);detailBuilds++}e.roads?.updateCamera(camera);if(e.areas&&areaBudget>0)areaBudget-=e.areas.updateCamera(camera,areaBudget);
  }
- if(visible.every(({c})=>live.has(c.id))&&visible.filter(({d})=>d<(editor?450:160)).every(({c})=>live.get(c.id)?.detail))firstReady=true
+ if(visible.every(({c})=>live.has(c.id))&&visible.filter(({d})=>d<detailRange).every(({c})=>live.get(c.id)?.detail))firstReady=true
  }
  function status(){if(!layout?.gisRef)return {total:0,ready:0,errors:[]};return {total:1,ready:!loading&&!error&&firstReady?1:0,errors:error?[error]:[]}}
  function rows(){return new Map([...live.values()].flatMap(e=>e.areas?[...e.areas.rows]:[]))}

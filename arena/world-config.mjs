@@ -1,3 +1,4 @@
+import {gisSettings,layoutTerrain,terrainSupport} from './gis-surface-policy.mjs?v=0.4.20';
 import {normalizeGISRef} from './world-gis-dataset.mjs?v=0.4.17';
 import {normalizeGIS} from './world-gis.mjs?v=0.4.16';
 import {normalizeVehiclePresets} from './vehicle-presets.mjs?v=0.3.97';
@@ -69,7 +70,7 @@ export function normalizeWorldLayout(raw,c={}){
  for(const a of raw.actors){const row=normalizeActor(a,c.arena??22);if(!row||ids.has(row.id)||row.type==='item'&&!defs.has(row.defId)||row.type==='route'&&row.points.length<2)return null;if(row.type==='item'&&row.itemOverrides){row.itemOverrides=normalizeItemOverrides(row.itemOverrides,definitions.find(d=>d.id===row.defId),c);if(!Object.keys(row.itemOverrides).length)delete row.itemOverrides}ids.add(row.id);actors.push(row)}
  if(actors.reduce((sum,a)=>sum+(a.ai?.count||0),0)>MAX_AI_ACTORS)return null;
  if(raw.kind==='lobby'&&(definitions.length||actors.some(a=>!['spawn','scene'].includes(a.type))))return null;
- let gis,gisRef;try{if(raw.gisRef!==undefined){if(raw.kind==='lobby'||raw.gis!==undefined)return null;gisRef=normalizeGISRef(raw.gisRef)}if(raw.gis!==undefined){if(raw.kind==='lobby')return null;gis=normalizeGIS(raw.gis,raw.gis.size)}}catch{return null}const smartMaterials=normalizeSmartLibrary(raw.smartMaterials);let vehiclePresets=[];if(raw.vehiclePresets!==undefined)try{vehiclePresets=normalizeVehiclePresets(raw.vehiclePresets)}catch{return null}return {schema:WORLD_SCHEMA,definitions,actors,...(gis?{gis}:{}),...(gisRef?{gisRef}:{}),...(vehiclePresets.length?{vehiclePresets}:{}),...(raw.kind!=='lobby'&&raw.areaConfig?{areaConfig:normalizeAreaConfig(raw.areaConfig)}:{}),...(Object.keys(smartMaterials).length?{smartMaterials}:{}),...(raw.kind==='lobby'?{kind:'lobby'}:{}),...(raw.floorEnabled===false?{floorEnabled:false}:{})}
+ let gis,gisRef;try{if(raw.gisRef!==undefined){if(raw.kind==='lobby'||raw.gis!==undefined)return null;gisRef=normalizeGISRef(raw.gisRef)}if(raw.gis!==undefined){if(raw.kind==='lobby')return null;gis=normalizeGIS(raw.gis,raw.gis.size)}}catch{return null}const smartMaterials=normalizeSmartLibrary(raw.smartMaterials);let vehiclePresets=[];if(raw.vehiclePresets!==undefined)try{vehiclePresets=normalizeVehiclePresets(raw.vehiclePresets)}catch{return null}return {schema:WORLD_SCHEMA,definitions,actors,...(gis?{gis}:{}),...(gisRef?{gisRef}:{}),...((gis||gisRef)&&raw.gisSettings?{gisSettings:gisSettings(raw.gisSettings)}:{}),...(vehiclePresets.length?{vehiclePresets}:{}),...(raw.kind!=='lobby'&&raw.areaConfig?{areaConfig:normalizeAreaConfig(raw.areaConfig)}:{}),...(Object.keys(smartMaterials).length?{smartMaterials}:{}),...(raw.kind==='lobby'?{kind:'lobby'}:{}),...(raw.floorEnabled===false?{floorEnabled:false}:{})}
 }
 export function serializeWorldLayout(raw,c={}){
  const d=normalizeWorldLayout(raw,c);if(!d)throw Error('World layout invalid (max 24 item definitions / 64 actors).');
@@ -78,6 +79,7 @@ export function serializeWorldLayout(raw,c={}){
  if(!d.actors.some(a=>a.type==='spawn'))throw Error('Tambahkan minimal satu Spawn Point.');
  const s=JSON.stringify(d);if(s.length>24000)throw Error('World layout exceeds 24 KB. Kurangi actor/definition.');return s
 }
+export function blankArenaLayout(c={}){const arena=c.arena??22,definitions=ITEM_KINDS.filter(kind=>kind!=='constraint').map(kind=>({id:'item_'+kind,...itemDefaults(kind,c)})),actors=[normalizeActor({id:'spawn0',type:'spawn',name:'Player Spawn',position:[0,0,-arena*.22]},arena)];for(const [i,kind] of ['light','heavy','interact','consume'].entries())actors.push(normalizeActor({id:'test_'+kind,type:'item',name:'Test '+kind,defId:'item_'+kind,position:[(i-1.5)*arena*.12,0,arena*.18]},arena));return {schema:WORLD_SCHEMA,definitions,actors}}
 export function defaultWorldLayout(c={}){
  const arena=c.arena??22,definitions=ITEM_KINDS.filter(kind=>kind!=='constraint').map(kind=>({id:'item_'+kind,...itemDefaults(kind,c)})),actors=[];
  for(let i=0;i<10;i++){const a=i*Math.PI*2/10;actors.push(normalizeActor({id:'prop'+i,type:'item',name:'Item '+(i+1),defId:i%3===0?'item_heavy':'item_light',position:[Math.cos(a)*arena*.32,0,Math.sin(a)*arena*.32]},arena))}
@@ -104,7 +106,7 @@ export function spawnFromLayout(layout,i,n,c){
  const a=points[i%points.length],edge=c.arena/2-c.playerRadius;
  // Extra players sharing a marker receive a small deterministic offset.
  const overflow=Math.floor(i/points.length),angle=overflow*2.399963;
- return {x:clamp(a.position[0]+Math.cos(angle)*overflow*.75,-edge,edge),z:clamp(a.position[2]+Math.sin(angle)*overflow*.75,-edge,edge),y:layout.floorEnabled===false||layout.actors.some(a=>a.type==='scene'&&a.collision==='mesh')?a.position[1]:0,angle:a.rotation[1]*Math.PI/180}
+ const x=clamp(a.position[0]+Math.cos(angle)*overflow*.75,-edge,edge),z=clamp(a.position[2]+Math.sin(angle)*overflow*.75,-edge,edge),g=layoutTerrain(layout),y=g?Math.max(a.position[1],terrainSupport(g,x,z,[-(c.playerRadius||.38),0,-(c.playerRadius||.38)],[c.playerRadius||.38,0,c.playerRadius||.38])??0):layout.gisRef||layout.floorEnabled===false||layout.actors.some(a=>a.type==='scene'&&a.collision==='mesh')?a.position[1]:0;return {x,z,y,angle:a.rotation[1]*Math.PI/180}
 }
 export function worldItemInstances(layout,c){
  const items={};for(const a of runtimeItemActors(layout,c)){const d=effectiveItemDefinition(layout,a,c);const edge=c.arena/2-c.playerRadius;if(a.routeSpawn&&(Math.abs(a.position[0])>edge||Math.abs(a.position[2])>edge))continue;const x=clamp(a.position[0],-edge,edge),z=clamp(a.position[2],-edge,edge);items[a.id]={kind:d.kind,...(d.kind==='constraint'?{angle:a.rotation[1]*Math.PI/180,driveSpeed:0,steer:0,wheelRoll:0,grounded:d.possession?.preset!=='vehicle'}:{}),defId:d.id,actorId:a.id,...(a.routeSpawn?{trafficRoute:a.routeSpawn,trafficLane:a.trafficLane||'',trafficLOD:0,trafficActive:false}:{}),x,y:a.position[1],z,state:'ground',holder:'',owner:'',vx:0,vy:0,vz:0,expires:0,resetX:x,resetZ:z,useUntil:0,useSeq:0,useBy:''}}

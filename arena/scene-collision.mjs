@@ -1,3 +1,4 @@
+import {bindGISTerrain,terrainSupport} from './gis-surface-policy.mjs?v=0.4.20';
 import {loadGIS} from './world-gis-store.mjs?v=0.4.17';
 import {terrainTriangles,heightAt} from './world-gis.mjs?v=0.4.16';
 import {refreshLibrary,repositoryInventoryRevision} from './asset-library.mjs?v=0.3.55';
@@ -57,7 +58,7 @@ export function fitConstraintActor(root,row,d){const type=constraintProxy(d),pc=
  let deforming=false;root?.traverse(n=>{if(n.isSkinnedMesh||n.morphTargetInfluences?.length)deforming=true});if(root&&(!deforming||pc.preset==='vehicle'))return fitWorldItem(deforming?cloneRig(root):root,row,{...d,itemCollision:type},pc.preset==='vehicle');
  const r=pc.radius,h=pc.height,points=[],scale=pc.preset==='vehicle'?row.scale||[1,1,1]:[1,1,1];for(const x of [-r,r])for(const y of [0,h])for(const z of [-r,r])points.push([x*scale[0],y*scale[1],z*scale[2]]);const shape=fitItemCollision(type,points),rotation=new THREE.Group(),v=new THREE.Vector3();actorTransform(rotation,{...row,position:[0,0,0],scale:[1,1,1]});return rotateItemCollision(shape,p=>v.fromArray(p).applyMatrix4(rotation.matrix).toArray())}
 export function constraintWire(shape){return shape.type==='exact'?exactWire(shape):proxyWire(shape)}
-export function bindPreparedCollision(world,prepared){if(prepared){bindWorldCollider(world,prepared.collider,prepared.actors);bindItemCollisions(world,prepared.itemShapes);bindConstraintCollisions(world,prepared.constraintShapes)}return world}
+export function bindPreparedCollision(world,prepared){if(prepared){bindWorldCollider(world,prepared.collider,prepared.actors);bindItemCollisions(world,prepared.itemShapes);bindConstraintCollisions(world,prepared.constraintShapes);bindGISTerrain(world,prepared.gis)}return world}
 export async function prepareWorldCollision(cfg){
  await refreshLibrary();const revision=repositoryInventoryRevision();
  const layout=normalizeWorldLayout(cfg.worldLayout,cfg),rows=(layout?.actors||[]).filter(a=>a.type==='scene'&&a.collision==='mesh');
@@ -66,6 +67,6 @@ export async function prepareWorldCollision(cfg){
  if(!rows.length&&!gis)return itemShapes.size||constraintShapes.size?{collider:null,actors:0,itemShapes,constraintShapes}:null;
  const all=gis?terrainTriangles(gis):[];for(const a of rows){if(!a.visual)throw Error(a.name+': mesh collision needs a GLB.');try{const g=await loadGLB(a.visual);if(!g||g.animations.length)throw Error('Static GLB required');const tri=sceneTriangles(g.scene,a);if(!tri.length)throw Error('No triangles');if(all.length+tri.length>MAX_WORLD_TRIANGLES)throw Error('World triangle budget '+MAX_WORLD_TRIANGLES+' exceeded');for(const t of tri)all.push(t)}catch(e){throw Error('Collision '+a.name+': '+e.message)}}
  if(revision!==repositoryInventoryRevision())throw Error('Assets changed during collision preparation; Update Scenario again.');const collider=createMeshCollider(all);if(!collider.count)throw Error('No valid collision triangles');
- for(const a of layout.actors.filter(a=>a.type==='spawn'||!!a.ai)){const [x,y,z]=a.position;if(gis&&y<heightAt(gis,x,z)-.03)throw Error('Spawn '+a.name+' is below GIS terrain. Adjust Y.');if(capsuleOverlap(collider,{x,y,z},Math.min(cfg.playerRadius,cfg.playerHeight/2),cfg.playerHeight))throw Error('Spawn '+a.name+' intersects mesh. Move spawn outside collider.')}
- return {collider,actors:rows.length+(gis?1:0),itemShapes,constraintShapes}
+ for(const a of layout.actors.filter(a=>a.type==='spawn'||!!a.ai)){const [x,y,z]=a.position;const radius=Math.min(cfg.playerRadius,cfg.playerHeight/2),safeY=gis?Math.max(y,terrainSupport(gis,x,z,[-radius,0,-radius],[radius,0,radius])??0):y;if(capsuleOverlap(collider,{x,y:safeY,z},radius,cfg.playerHeight))throw Error('Spawn '+a.name+' intersects mesh. Move spawn outside collider.')}
+ return {collider,actors:rows.length+(gis?1:0),itemShapes,constraintShapes,gis}
 }

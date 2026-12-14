@@ -1,3 +1,4 @@
+import {worldTerrain,terrainSupport} from './gis-surface-policy.mjs?v=0.4.20';
 import {playerRigKey,resolveActorPossession} from './player-rig-policy.mjs?v=0.4.19';
 import {updateGears,resetGears,gearTarget,gearLimit} from './vehicle-gears.mjs?v=0.4.14';
 import {trafficDriverAllowed,coordinateTraffic} from './route-traffic-policy.mjs?v=0.4.11';
@@ -103,7 +104,7 @@ export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh)
   else if(elapsed>seconds+d.approachTimeout){if(entering)releasePossession(w,id,p,c,collider);else {pose(p,point('seat'));phase(p,'active',now)}}return true
  }
  if(d.preset==='vehicle'&&inp.vehicleDriving===false)inp={...inp,x:0,z:0,vehicleBrake:false,vehicleReverse:false};
- if(p.aiSource&&d.preset==='vehicle')inp=trafficRecovery(w,s.itemId,o,d,row,inp,c,dt,now,collider,floor,p);if(p.aiSource&&inp.trafficEmergency){o.driveSpeed=o.vx=o.vz=o.inertiaX=o.inertiaZ=0}if(vehicle)updateGears(o,{...d.vehicle,controlMode:inp.trafficRecoveryReverse?'classic':p.aiSource?'directional':vehicleStyle(c,d)},inp,actions,!!p.aiSource);if(!p.aiSource||!stepTrafficLODDrive(o,d,row,inp,c,dt))stepDrivenConstraint(w,s.itemId,o,d,row,inp,actions,c,dt,now,collider,floor,p,id,!!p.aiSource);
+ if(p.aiSource&&d.preset==='vehicle')inp=trafficRecovery(w,s.itemId,o,d,row,inp,c,dt,now,collider,floor,p);if(p.aiSource&&inp.trafficEmergency){o.driveSpeed=o.vx=o.vz=o.inertiaX=o.inertiaZ=0}if(vehicle)updateGears(o,{...d.vehicle,controlMode:inp.trafficRecoveryReverse?'classic':p.aiSource?'directional':vehicleStyle(c,d)},inp,actions,!!p.aiSource);if(!p.aiSource||!stepTrafficLODDrive(w,s.itemId,o,d,row,inp,c,dt))stepDrivenConstraint(w,s.itemId,o,d,row,inp,actions,c,dt,now,collider,floor,p,id,!!p.aiSource);
  pose(p,point('seat'));p.angle=(o.angle||0)+d.facing*Math.PI/180;p.grounded=true;p.inputX=Number(inp.x)||0;p.inputZ=Number(inp.z)||0;p.walking=inp.walk===true;p.action='possess_active';return true
 }
 export function possessionAnimation(p,w,c,clips){
@@ -125,13 +126,13 @@ export function stepDrivenConstraint(w,itemId,o,d,row,inp,actions,c,dt,now,colli
 }
 
 const trafficClock=new WeakMap();
-function stepTrafficLODDrive(o,d,row,inp,c,dt){if(!o.trafficRoute||!o.trafficActive||o.trafficLOD>=2){trafficClock.delete(o);return false}
+function stepTrafficLODDrive(w,id,o,d,row,inp,c,dt){if(!o.trafficRoute||!o.trafficActive||o.trafficLOD>=2){trafficClock.delete(o);return false}
  if(o.trafficLOD===0||!inp.trafficTrack||inp.vehicleBrake){trafficClock.delete(o);o.vx=o.vy=o.vz=o.driveSpeed=o.steer=0;o.vehicleState='idle';return true}
  const accumulated=(trafficClock.get(o)||0)+dt;if(accumulated<.1){trafficClock.set(o,accumulated);return true}trafficClock.set(o,0);
  const elapsed=Math.min(.25,accumulated),scaled=scaledVehiclePossession(d,row),pivot=o.vehiclePivot||[0,0,0],center={...vehicleCenter(o,pivot),y:o.y||0},speed=gearTarget(o,Math.min(scaled.vehicle.maxSpeed,Math.hypot(inp.x||0,inp.z||0)*scaled.vehicle.maxSpeed),scaled.vehicle.maxSpeed),q=coordinateTraffic(inp.trafficTrack,center,inp.trafficProgress,speed,elapsed);if(!q){o.vx=o.vz=o.driveSpeed=0;return true}
  const angle=(o.angle||0)+clamp(angleDelta(o.angle||0,q.angle),-2.5*elapsed,2.5*elapsed),aligned=Math.abs(angleDelta(angle,q.angle))<Math.PI/2,origin=centeredOrigin(o,pivot,angle),dx=aligned?q.x-center.x:0,dz=aligned?q.z-center.z:0,edge=c.arena/2-scaled.radius;
  if(Math.abs(center.x+dx)>edge||Math.abs(center.z+dz)>edge){o.vx=o.vz=o.driveSpeed=0;return true}
- Object.assign(o,{x:origin.x+dx,y:aligned?q.y:o.y,z:origin.z+dz,angle,vx:dx/elapsed,vz:dz/elapsed,vy:0,driveSpeed:Math.hypot(dx,dz)/elapsed,grounded:true,steer:0,bodyPitch:0,bodyRoll:0,vehicleState:aligned?'cruise':'idle',wheelRoll:((o.wheelRoll||0)+Math.hypot(dx,dz)/scaled.vehicle.wheelRadius)%(Math.PI*2)});return true
+ const terrain=worldTerrain(w),shape=terrain&&constraintShape(w,id,o,angle),support=terrain&&terrainSupport(terrain,origin.x+dx,origin.z+dz,shape?.min||[-scaled.radius,0,-scaled.radius],shape?.max||[scaled.radius,0,scaled.radius]);Object.assign(o,{x:origin.x+dx,y:terrain&&support!==null?Math.max(support+.005,aligned?q.y:o.y):aligned?q.y:o.y,z:origin.z+dz,angle,vx:dx/elapsed,vz:dz/elapsed,vy:0,driveSpeed:Math.hypot(dx,dz)/elapsed,grounded:true,steer:0,bodyPitch:0,bodyRoll:0,vehicleState:aligned?'cruise':'idle',wheelRoll:((o.wheelRoll||0)+Math.hypot(dx,dz)/scaled.vehicle.wheelRadius)%(Math.PI*2)});return true
 }
 
 const recoveryMemory=new WeakMap();

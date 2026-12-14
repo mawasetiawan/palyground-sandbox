@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {wheelContacts,supportTilt,supportBalance,rotateAboutSupport,centerHeight,upright,chassisSupportPoints,bodyContacts,gravityPoseAllowed,surfaceBodyContact,localOffset} from '../vehicle-wheel-support.mjs';
+import {createMeshCollider} from '../mesh-collision.mjs';
+import {exactShape,rotateExact,moveExact,sweepExact} from '../constraint-exact-collision.mjs';
+const d={radius:1,height:1.2,vehicle:{wheelbase:2.4,wheelRadius:.35,gravity:16,mass:900}},pivot=[0,.6,0],o={x:0,y:2.005,z:.65,angle:0},flat=()=>({y:2,source:'entity'}),ledge=p=>({y:p.z<0?2:0,source:'entity'});
+assert.equal(wheelContacts({...o,y:2.2},d,pivot,0,flat).length,0);
+const rear=wheelContacts(o,d,pivot,0,ledge),t=supportTilt(o,d,pivot,rear,{},.05),q=rotateAboutSupport(o,t.pitch,t.roll,t.balance.anchor);assert.equal(rear.length,2);assert(t.pitch>0);assert(centerHeight(q,pivot)<centerHeight(o,pivot));assert(gravityPoseAllowed(o,q,pivot));assert(!gravityPoseAllowed(o,{...o,y:o.y+.08},pivot));
+const light=supportTilt(o,{...d,vehicle:{...d.vehicle,mass:100}},pivot,rear,{},.05);assert(Math.abs(light.pitch-t.pitch)<1e-9);
+const side=wheelContacts(o,d,pivot,0,p=>({y:p.x<0?2:0})),roll=supportTilt(o,d,pivot,side,{},.05);assert(roll.roll<0);assert(centerHeight(rotateAboutSupport(o,roll.pitch,roll.roll,roll.balance.anchor),pivot)<centerHeight(o,pivot));
+const air={...o,terrainRoll:Math.PI*.55};assert(!upright(air));assert.equal(wheelContacts(air,d,pivot,0,flat).length,0);assert(supportTilt(air,d,pivot,[],{roll:3},.1).roll>Math.PI*.55);let flight=air;for(let i=0;i<10;i++)flight={...flight,terrainRoll:supportTilt(flight,d,pivot,[],{roll:3},.1).roll};assert(flight.terrainRoll>Math.PI);
+const vertices=[];for(const x of [-.8,.8])for(const y of [0,1.2])for(const z of [-1.2,1.2])vertices.push([x,y,z]);const shape={vertices,min:[-.8,0,-1.2],max:[.8,1.2,1.2]},points=chassisSupportPoints(shape);assert(points.length>=8);assert.equal(chassisSupportPoints(shape),points);
+const roof={x:0,y:1.2,z:0,angle:0,terrainRoll:Math.PI},contacts=bodyContacts(roof,points,()=>({y:0,source:'floor'}));assert.equal(contacts.length,4);assert(supportBalance(roof,pivot,contacts).stable);assert.equal(supportTilt(roof,d,pivot,contacts,{},.05).roll,Math.PI);
+const sideways={x:0,y:.8,z:0,angle:0,terrainRoll:Math.PI/2},sideBody=bodyContacts(sideways,points,()=>({y:0,source:'floor'}));assert(sideBody.length===4);assert(supportBalance(sideways,pivot,sideBody).stable);
+const worldPoint=[1,2,3],contact=surfaceBodyContact({...o,angle:1,terrainPitch:.4,terrainRoll:.7},worldPoint),v=localOffset(contact.local,{...o,angle:1,terrainPitch:.4,terrainRoll:.7});assert(Math.hypot(v[0]+o.x-1,v[1]+o.y-2,v[2]+o.z-3)<1e-7);
+const triangle=exactShape([[[0,0,0],[1,1,0],[0,1,1]]]),turned=rotateExact(triangle,([x,y,z])=>[(x+y)/Math.SQRT2,(y-x)/Math.SQRT2,z]);assert(turned.min[1]<-.5);assert(Math.abs(turned.floorMinY)<1e-8);const stopped=moveExact(null,turned,{x:0,y:.02,z:0},{x:0,y:-.2,z:0},true);assert(Math.abs(stopped.y)<1e-8);

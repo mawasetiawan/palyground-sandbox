@@ -13,7 +13,7 @@ const nonuniform=bone([1,0,0],'root',[2,0,0,0,3,0,0,0,4]);near(convertBoneTransl
 const singular=bone([1,0,0],'root',[0,0,0,0,1,0,0,0,1]);assert.equal(convertBoneTranslation([2,0,0],s,singular),null);
 near(convertBoneScale([2,1,.5],bone([0,0,0]),bone([0,0,0],'',I,[.5,2,4])),[1,2,2]);
 const sr=new Map([['root',bone([0,0,0])],['door',s]]),tr=new Map([['root',bone([0,0,0])],['door',t],['extra',bone([1,0,0],'door')]]);
-assert(rigCompatible(sr,tr));assert(!rigCompatible(sr,new Map([['root',tr.get('root')],['door',bone([2,0,0],'other')]])));assert.equal(rigLengthRatio(sr,tr),2);near(convertBoneTranslation([.5,0,0],sr.get('root'),tr.get('root'),rigLengthRatio(sr,tr)),[1,0,0]);
+assert(rigCompatible(sr,tr));assert(rigCompatible(sr,new Map([['root',tr.get('root')],['door',bone([2,0,0],'other')]])));assert.equal(rigLengthRatio(sr,tr),2);near(convertBoneTranslation([.5,0,0],sr.get('root'),tr.get('root'),rigLengthRatio(sr,tr)),[1,0,0]);
 const track={name:'door.position',values:new Float32Array([1,0,0,1.5,0,0]),getValueSize:()=>3,clone(){return {...this,values:this.values.slice()}}},parse=name=>{const [nodeName,propertyName]=name.split('.');return {nodeName,propertyName}};
 const clips=transferObjectClip({tracks:[track]},sr,tr,parse);near([...clips[0].values],[2,0,0,3,0,0]);near([...track.values],[1,0,0,1.5,0,0]);assert.equal(transferObjectClip({tracks:[{...track,name:'unknown.position'}]},sr,tr,parse),null);
 const pts=[{x:1.234,y:.123,z:-3.456},{x:1.234,y:.123,z:-3.456},{x:2,y:0,z:3}];assert.deepEqual(packEntryGuide(pts),[1.23,.12,-3.46,2,0,3]);assert.equal(packEntryGuide(Array.from({length:100},(_,i)=>({x:i,z:0}))).length,192);

@@ -32,7 +32,7 @@ export function drapeGIS(vertices,g,limit=300000){const out=[],h=g.size/2,step=g
  let p=clip(tri,v=>v[0]-l);p=clip(p,v=>r-v[0]);p=clip(p,v=>v[1]-t);p=clip(p,v=>b-v[1]);if(p.length<3)continue;
  for(const sign of [1,-1]){const q=clip(p,v=>sign*(l+t+step-v[0]-v[1]));for(let k=1;k+1<q.length;k++){const a=q[0],b=q[k],c=q[k+1],area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);if(Math.abs(area)<EPS)continue;if(out.length+3>limit)throw Error('GIS drape geometry budget exceeded');for(const [X,Z] of [a,b,c])out.push([X,heightAt(g,X,Z),Z])}}}
  }return out}
-const terrains=new Map(),worlds=new WeakMap(),gradedCache=new WeakMap();
+const terrains=new Map(),worlds=new WeakMap(),gradedCache=new WeakMap(),layoutGradeCache=new WeakMap();
 
 // A road has a longitudinal profile, not DEM crossfall. Build a shared, bounded runtime grid.
 // All clients use the same heights; visual LOD only changes tessellation, never host physics.
@@ -63,7 +63,7 @@ export function gradedTerrain(raw,roads,settings){
 }
 
 export function rememberGISTerrain(hash,g,roads=[]){terrains.delete(hash);terrains.set(hash,{gis:g,roads});while(terrains.size>4)terrains.delete(terrains.keys().next().value)}
-export function layoutTerrain(layout){if(layout?.gis)return layout.gis;const d=terrains.get(layout?.gisRef?.hash);return d?gradedTerrain(d.gis,d.roads,layout.gisSettings):null}
+export function layoutTerrain(layout){if(layout?.gis)return layout.gis;const d=terrains.get(layout?.gisRef?.hash);if(!d)return null;const old=layoutGradeCache.get(layout);if(old?.source===d&&old.settings===layout.gisSettings)return old.g;const g=gradedTerrain(d.gis,d.roads,layout.gisSettings);layoutGradeCache.set(layout,{source:d,settings:layout.gisSettings,g});return g}
 export function bindGISTerrain(world,g){if(g)worlds.set(world,g)}
 export function worldTerrain(world){return worlds.get(world)||null}
 // Conservative support plane over proxy footprint. Include DEM grid crossings as well as

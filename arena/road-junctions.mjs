@@ -15,7 +15,7 @@ export function junctionThrough(j){
  let best=null;const arms=j.arms||[];
  for(let i=0;i<arms.length;i++)for(let k=i+1;k<arms.length;k++){
   const a=arms[i],b=arms[k],dot=a.u[0]*b.u[0]+a.u[1]*b.u[1];if(dot>-.94)continue;
-  const score=-dot+(a.road===b.road?.toString()?0.025:0),priority=(a.layerPriority??0)+(b.layerPriority??0),key=[a.road,b.road].sort().join('|');
+  const score=-dot+(a.road===b.road?0.025:0),priority=(a.layerPriority??0)+(b.layerPriority??0),key=[a.road,b.road].sort().join('|');
   if(!best||score>best.score+1e-6||Math.abs(score-best.score)<=1e-6&&(priority>best.priority||priority===best.priority&&key<best.key))best={score,priority,key,roads:new Set([a.road,b.road])}
  }return best?.roads||new Set()
 }

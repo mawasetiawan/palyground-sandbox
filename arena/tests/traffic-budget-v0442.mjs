@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict';
+import {MAX_ROUTE_VEHICLES,MAX_TRAFFIC_PEDESTRIANS,normalizeRouteSpawn,normalizePedestrianSpawn,trafficSpawnCandidates,selectDriverIntents} from '../route-traffic-policy.mjs';
+assert.equal(MAX_ROUTE_VEHICLES,10);assert.equal(MAX_TRAFFIC_PEDESTRIANS,30);assert.equal(normalizeRouteSpawn({count:99}).count,10);assert.equal(normalizePedestrianSpawn({count:99}).count,30);
+const lanes=[{id:'a',points:[[0,0,0],[120,0,0]]},{id:'b',points:[[120,0,5],[0,0,5]]}];assert.equal(trafficSpawnCandidates(lanes,false,{count:30,spacing:3},.8,30).length,30);assert.equal(trafficSpawnCandidates(lanes,false,{count:30,spacing:3},.8).length,10);
+for(let count=1;count<=42;count++){const entries=Array.from({length:count},(_,i)=>({id:'p'+i,profile:{}}));assert.equal([...selectDriverIntents(entries,100).values()].filter(Boolean).length,Math.round(count*.7));assert.deepEqual([...selectDriverIntents(entries,100)],[...selectDriverIntents(entries,100)]);}
+assert.equal(selectDriverIntents([{id:'off',profile:{vehicleDrive:false}}],1).get('off'),false);assert.equal(selectDriverIntents([{id:'zero',profile:{vehicleChance:0}}],1).get('zero'),false);assert.equal(selectDriverIntents([{id:'one',profile:{vehicleChance:1}}],1).get('one'),true);

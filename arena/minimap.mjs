@@ -3,13 +3,13 @@ import {createVectorIndex,advanceVectorIndex,visibleMapFeatures,vectorFeatures} 
 export function createMinimap(panel,adapters={}){
  if(!panel)return {update(){},dispose(){}};
  const surface=panel.querySelector('.rb3-minimap-surface'),canvas=panel.querySelector('.rb3-minimap-markers'),north=panel.querySelector('.rb3-minimap-north'),scale=panel.querySelector('.rb3-minimap-scale'),status=panel.querySelector('.rb3-minimap-status'),ctx=canvas.getContext('2d');
- let last=-Infinity,span=100,size=100,settingKey='',mapKey='',options=minimapSettings(),disposed=false,index=null,iterator=null,layoutRef=null,dataRef=null,building=false;
+ let last=-Infinity,span=100,size=100,settingKey='',mapKey='',options=minimapSettings(),disposed=false,index=null,iterator=null,layoutRef=null,dataRef=null,building=false,ground='#35434b',failed=false;
  const abort=new AbortController(),signal=abort.signal;
  function zoom(dir){span=minimapZoom(span,dir,size);last=-Infinity}
  for(const button of panel.querySelectorAll('[data-map-zoom]'))button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();zoom(Number(button.dataset.mapZoom))},{signal});
  surface.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();zoom(e.deltaY>0?1:-1)},{passive:false,signal});
  function draw(center,yaw,up,actors,vehicles,props,layout){
-  const w=canvas.width,h=canvas.height,k=w/span,s=Math.sin(up),c=Math.cos(up),ground=layout?.gis||layout?.gisRef?adapters.gisSettings(layout?.gisSettings).terrainColor:'#35434b';
+  const w=canvas.width,h=canvas.height,k=w/span,s=Math.sin(up),c=Math.cos(up);
   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#20252d';ctx.fillRect(0,0,w,h);
   // Project packed world coordinates using one affine transform for all local paths.
   ctx.save();ctx.setTransform(-c*k,-s*k,s*k,-c*k,w/2+k*(c*center.x-s*center.z),h/2+k*(s*center.x+c*center.z));ctx.fillStyle=ground;ctx.fillRect(-size/2,-size/2,size,size);
@@ -25,11 +25,11 @@ export function createMinimap(panel,adapters={}){
  function update(t,{active,center,yaw=0,sources=()=>({}),layout=null,dataset=null,mapSize=100,key=''}){
   if(disposed)return;panel.hidden=!active;if(!active||!center||!ctx||panel.dataset.rbLayoutHidden==='true'||!panel.getClientRects().length)return;
   const raw=panel.dataset.minimapOptions||'',nextKey=key+'|'+raw;if(nextKey!==settingKey){let data;try{data=JSON.parse(raw||'{}')}catch{data={}}options=minimapSettings(data);settingKey=nextKey;span=options.span;last=-Infinity}size=Math.max(1,mapSize||100);span=minimapSpan(span,size);
-  if(key!==mapKey||layout!==layoutRef||dataset!==dataRef||!index||index.size!==size){mapKey=key;layoutRef=layout;dataRef=dataset;index=createVectorIndex(size);iterator=vectorFeatures(layout,dataset,adapters);building=true;last=-Infinity}
+  if(key!==mapKey||layout!==layoutRef||dataset!==dataRef||!index||index.size!==size){mapKey=key;layoutRef=layout;dataRef=dataset;index=createVectorIndex(size);iterator=vectorFeatures(layout,dataset,adapters);building=true;failed=false;ground=layout?.gis||layout?.gisRef?adapters.gisSettings(layout?.gisSettings).terrainColor:'#35434b';last=-Infinity}
   // Bounded incremental indexing even on large GIS maps; no work when HUD hidden.
-  if(building)building=!advanceVectorIndex(index,iterator);
+  if(failed)return;if(building)try{building=!advanceVectorIndex(index,iterator)}catch(e){failed=true;status.textContent='Minimap unavailable';console.warn('Minimap index',e);return}
   if(t-last<1000/options.fps)return;last=t;const up=options.heading==='player'?yaw:Math.PI;
-  try{const {actors=[],vehicles=[],props=[]}=sources(options);draw(center,yaw,up,actors,vehicles,props,layout);north.style.rotate=minimapHeading(Math.PI,up)+'rad';scale.textContent=Math.round(span)+' m';status.textContent=building?'Indexing map…':''}catch(e){status.textContent='Minimap unavailable';console.warn('Minimap coordinates',e)}
+  try{const {actors=[],vehicles=[],props=[]}=sources(options);draw(center,yaw,up,actors,vehicles,props,layout);north.style.rotate=minimapHeading(Math.PI,up)+'rad';scale.textContent=Math.round(span)+' m';status.textContent=building?'Indexing map…':''}catch(e){failed=true;status.textContent='Minimap unavailable';console.warn('Minimap coordinates',e)}
  }
  function dispose(){disposed=true;abort.abort();index=iterator=layoutRef=dataRef=null;ctx?.clearRect(0,0,canvas.width,canvas.height);panel.hidden=true}
  return {update,dispose}

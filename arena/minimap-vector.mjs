@@ -5,7 +5,7 @@ export function packMapPoints(points){const values=[];for(const p of points){con
 export function createVectorIndex(size){return {size,cell:CELL,bins:new Map(),large:[],count:0}}
 export function addMapFeature(index,kind,points,style,width=0,priority=0){
  const xy=packMapPoints(points);if(xy.length<(kind==='building'?6:4))return false;let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;for(let i=0;i<xy.length;i+=2){const x=xy[i]/STEP,z=xy[i+1]/STEP;l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,z);b=Math.max(b,z)}
- const pad=kind==='road'?width/2:0,bounds=[l-pad,t-pad,r+pad,b+pad],h=index.size/2;if(bounds[0]>h||bounds[1]>h||bounds[2]<-h||bounds[3]<-h)return false;
+ width=Number.isFinite(width)&&width>0?width:3.5;const pad=kind==='road'?width/2:0,bounds=[l-pad,t-pad,r+pad,b+pad],h=index.size/2;if(bounds[0]>h||bounds[1]>h||bounds[2]<-h||bounds[3]<-h)return false;
  const row={kind,xy,color:color(style,kind==='road'?'#555a61':'#b9ad99'),width,priority,bounds,id:index.count++};
  const x0=Math.floor(Math.max(-h,bounds[0])/CELL),x1=Math.floor(Math.min(h,bounds[2])/CELL),z0=Math.floor(Math.max(-h,bounds[1])/CELL),z1=Math.floor(Math.min(h,bounds[3])/CELL);
  if((x1-x0+1)*(z1-z0+1)>64){index.large.push(row);return true}

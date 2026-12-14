@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {vehiclePairImpulse,chassisYawInertia,chassisContactPoint,impactYawStep,applyChassisImpulse} from '../vehicle-contact.mjs';
+const m=900,I=chassisYawInertia(m,2,4),a={x:10,z:0},b={x:0,z:0},centerA={x:0,y:0,z:0},centerB={x:3,y:0,z:0};
+const hit=z=>vehiclePairImpulse(a,b,1,0,m,m,.2,.2,{point:[2,0,z],centerA,centerB,inertiaA:I,inertiaB:I});
+const middle=hit(0),left=hit(1.5),right=hit(-1.5);
+assert.equal(middle.yawB,0);assert.equal(middle.bx,6);assert(left.yawB>0&&left.yawA<0);assert(right.yawB<0&&right.yawA>0);
+assert(Math.abs(left.yawB+right.yawB)<1e-9);assert(Math.abs(left.ax+left.bx-10)<1e-9);assert(left.bx<middle.bx);
+assert.equal(vehiclePairImpulse({x:-10,z:0},b,1,0,m,m,.2,.2,{point:[2,0,1],centerA,centerB,inertiaA:I,inertiaB:I}),null);
+const box={type:'box',vertices:[-1,1].flatMap(x=>[-2,2].map(z=>[x,0,z]))},body=(x,z)=>({origin:{x,z},center:{x,y:0,z},shape:box,radius:1});
+assert.deepEqual(chassisContactPoint(body(0,0),body(2,0),1,0,{point:[1,0,1.8]}),[1,0,0]);assert.deepEqual(chassisContactPoint(body(0,2),body(2,0),1,0,null),[1,0,1]);
+let yaw=left.yawB,angle=0;for(let i=0;i<200;i++){const s=impactYawStep(yaw,.05);yaw=s.rate;angle+=s.turn}assert(yaw===0&&angle>.1);
+const single=impactYawStep(2,.1),half=impactYawStep(2,.05),half2=impactYawStep(half.rate,.05);assert(Math.abs(single.turn-half.turn-half2.turn)<1e-9);assert(Math.abs(single.rate-half2.rate)<1e-9);
+const car={state:'ground',angle:0};applyChassisImpulse(car,left.bx,left.bz,{vehicle:{impactPitch:20,maxSpeed:12}},1000,m,m,{...left,yaw:left.yawB},'test');assert(car.exitBraking&&car.impactYawRate===left.yawB);
+console.log('Vehicle angular impact fixtures passed');

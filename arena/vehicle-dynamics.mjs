@@ -1,6 +1,6 @@
 // Arcade inertia and damped body response. All translation uses the existing swept collider.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),delta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a)),rad=Math.PI/180;
-export function resetVehicleDynamics(o){for(const k of ['inertiaX','inertiaZ','bodyPitch','bodyRoll','pitchVelocity','rollVelocity','impactLock','skid'])delete o[k]}
+export function resetVehicleDynamics(o){for(const k of ['inertiaX','inertiaZ','bodyPitch','bodyRoll','pitchVelocity','rollVelocity','impactLock','skid','impactYawRate'])delete o[k]}
 export function vehicleMotion(o,d,step,input,dt){
  const v=d.vehicle;if(!v.dynamics||dt<=0)return step;
  const heading=step.angle,oldX=Number.isFinite(o.inertiaX)?o.inertiaX:Math.sin(o.angle||0)*(o.driveSpeed||0),oldZ=Number.isFinite(o.inertiaZ)?o.inertiaZ:Math.cos(o.angle||0)*(o.driveSpeed||0),speed=Math.hypot(oldX,oldZ),yaw=delta(o.angle||0,heading),lateral=speed*Math.abs(yaw)/dt,slip=clamp((lateral-v.lateralLimit)/Math.max(1,v.lateralLimit),0,1),locked=(o.impactLock||0)>0;

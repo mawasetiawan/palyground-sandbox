@@ -1,0 +1,51 @@
+name: Publish public asset inventory
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/**'
+      - '.github/workflows/asset-inventory.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: public-asset-inventory
+  cancel-in-progress: false
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Generate index from current asset blobs
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+          commit = git('rev-parse', 'HEAD').decode().strip()
+          sha = git('rev-parse', 'HEAD^{tree}').decode().strip()
+          rows = []
+          for entry in git('ls-tree','-r','-z','HEAD','assets').split(b'\0'):
+              if not entry:
+                  continue
+              meta, path = entry.split(b'\t',1)
+              mode, kind, oid = meta.decode().split()
+              if kind == 'blob':
+                  rows.append(dict(path=path.decode(),type=kind,sha=oid))
+          assert any(r['path']=='assets/characters/catalog.json' for r in rows)
+          out = Path('asset-inventory.json')
+          if out.exists():
+              prev = json.loads(out.read_text())
+              if sorted(prev.get('tree',[]),key=lambda r:r['path']) == sorted(rows,key=lambda r:r['path']):
+                  raise SystemExit(0)
+          out.write_text(json.dumps(dict(schema='roundbox.asset-inventory/1',commit=commit,sha=sha,truncated=False,tree=rows),ensure_ascii=False,separators=(',',':'))+'\n')
+          PY
+          if git diff --quiet -- asset-inventory.json; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add asset-inventory.json
+          git commit -m "Refresh public asset inventory"
+          git push origin HEAD:main

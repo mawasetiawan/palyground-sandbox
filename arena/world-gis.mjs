@@ -80,7 +80,7 @@ export function decodeOSM(text,{parseXML=s=>new DOMParser().parseFromString(s,'a
   if(!Array.isArray(doc?.elements))throw Error('Invalid OSM JSON envelope');
   stamp=doc.osm3s?.timestamp_osm_base;elements=doc.elements;
  }else if(raw.startsWith('<')){
-  if(/^\s*(?:<!doctype\s+html|<html\b)/i.test(raw))throw Error('OSM provider returned HTML (server error or access page)');
+  if(/^\s*(?:<!doctype\s+html|<html\b)/i.test(raw))throw Error('Server returned non-OSM HTML (server error or access page)');
   if(/<!DOCTYPE|<!ENTITY/i.test(raw))throw Error('Unsupported XML document type');
   const doc=parseXML(raw),root=doc.documentElement;
   if(!root||doc.querySelector('parsererror')||root.localName!=='osm')throw Error('Server returned non-OSM XML/HTML');
@@ -126,9 +126,9 @@ export async function fetchOSMWays(query,{signal,onProgress=()=>{},request=globa
 
 // Download chunks sequentially; geometry is returned in full and merged by OSM way ID
 // before clipping/conversion against the original full map extent.
-const captureCache=new Map(),captureCooldowns=new Map();let captureCacheBytes=0;
+const captureCache=new Map(),captureCooldowns=new Map(),captureSplits=new Map();let captureCacheBytes=0;
 const CACHE_LIMIT=32*1024*1024,CACHE_TTL=30*60000;
-export function clearOSMChunkCache(){captureCache.clear();captureCacheBytes=0}
+export function clearOSMChunkCache(){captureCache.clear();captureSplits.clear();captureCacheBytes=0}
 function cacheGet(key){const e=captureCache.get(key);if(!e)return null;if(Date.now()-e.at>CACHE_TTL){captureCache.delete(key);captureCacheBytes-=e.bytes;return null}captureCache.delete(key);captureCache.set(key,e);return e.data}
 function cachePut(key,data){const bytes=new TextEncoder().encode(JSON.stringify(data)).length;if(bytes>CACHE_LIMIT)return;const old=captureCache.get(key);if(old)captureCacheBytes-=old.bytes;captureCache.delete(key);captureCache.set(key,{data,bytes,at:Date.now()});captureCacheBytes+=bytes;while(captureCacheBytes>CACHE_LIMIT||captureCache.size>128){const k=captureCache.keys().next().value;captureCacheBytes-=captureCache.get(k).bytes;captureCache.delete(k)}}
 export function osmCaptureChunks(lat,lon,size,chunkSize=2500){const [s,w,n,e]=bounds(lat,lon,size),edge=clamp(Number(chunkSize)||2500,1000,5000),count=Math.ceil(size/edge),out=[];for(let y=0;y<count;y++)for(let x=0;x<count;x++)out.push({box:[s+(n-s)*y/count,w+(e-w)*x/count,s+(n-s)*(y+1)/count,w+(e-w)*(x+1)/count],size:size/count,depth:0});return out}
@@ -139,7 +139,7 @@ export async function captureOSMChunks(lat,lon,size,{signal,onProgress=()=>{},ch
  const queue=osmCaptureChunks(lat,lon,size,chunkSize),ways=new Map(),allowed=osmProviders(lat,lon);if(allowed.includes(provider)){allowed.splice(allowed.indexOf(provider),1);allowed.unshift(provider)}else if(provider!=='auto')throw Error('Selected OSM provider is not available for this region; select Auto.')
  let preferred=allowed[0],done=0,total=queue.length,network=0,cached=0;
  timeout=Math.round(clamp(Number(timeout)||60,30,120));
- while(queue.length){if(signal?.aborted)throw abortError();const c=queue.shift(),key='osm-v1:'+c.box.join(','),saved=cacheGet(key);let data=saved;
+ while(queue.length){if(signal?.aborted)throw abortError();const c=queue.shift(),key='osm-v1:'+c.box.join(','),saved=cacheGet(key);if(!saved&&captureSplits.has(key)){if(Date.now()-captureSplits.get(key)<=CACHE_TTL&&total+3<=128){queue.unshift(...splitChunk(c));total+=3;continue}captureSplits.delete(key)}let data=saved;
   onProgress('OSM chunk '+(done+1)+'/'+total+' · '+Math.round(c.size)+' m'+(saved?' · cache':''));
   if(saved)cached++;
   else{
@@ -149,7 +149,7 @@ export async function captureOSMChunks(lat,lon,size,{signal,onProgress=()=>{},ch
    catch(e){if(signal?.aborted||e.name==='AbortError')throw abortError();const msg=String(e.message||e);
     // Split only explicit query workload failures. Do not multiply requests on generic network outage / rate limit.
     if(c.size>1000&&c.depth<3&&total+3<=128&&/too dense|exceeds 32 MiB|HTTP 413|HTTP 414|HTTP 504|runtime error.*(?:timeout|timed out|memory)|OSM server error:.*(?:timeout|timed out|memory)/i.test(msg)&&!/HTTP 429|cooldown/.test(msg)){
-     queue.unshift(...splitChunk(c));total+=3;onProgress('Chunk too heavy · splitting into 4 smaller areas');continue}
+     captureSplits.set(key,Date.now());while(captureSplits.size>128)captureSplits.delete(captureSplits.keys().next().value);queue.unshift(...splitChunk(c));total+=3;onProgress('Chunk too heavy · splitting into 4 smaller areas');continue}
     throw Error('Chunk '+(done+1)+'/'+total+' failed: '+msg+' · '+done+' complete. Capture again with the same extent/chunk size to reuse cached chunks. No world data was changed.')
    }
   }

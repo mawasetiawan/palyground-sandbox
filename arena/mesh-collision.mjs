@@ -51,6 +51,48 @@ function contacts(collider,p,r,h,previous){
  return out.sort((a,b)=>b.depth-a.depth)
 }
 export function capsuleOverlap(collider,p,r,h){r=Math.min(r,h/2);return contacts(collider,p,r,h,p).some(c=>c.depth>.003)}
+// Stance changes keep X/Z fixed. A wider lower sphere needs a small rise on a slope;
+// shrinking needs the inverse adjustment. Only real walkable support authorizes either.
+export function resizeSupportedCapsule(collider,p,oldR,oldH,newR,newH,floorEnabled=true){
+ oldR=Math.min(oldR,oldH/2);newR=Math.min(newR,newH/2);
+ const base={x:p.x,y:p.y||0,z:p.z},at=y=>({...base,y}),probe=(y,r,h)=>contacts(collider,at(y),r,h,base);
+ const walkable=c=>c.normal[1]>.55,blocked=hits=>hits.some(c=>!walkable(c)&&c.depth>.003);
+ const supported=(y,r,h)=>(floorEnabled&&y<=.001)||probe(y-.008,r,h).some(walkable);
+ const oldSupport=!(p.vy>0)&&supported(base.y,oldR,oldH);
+ let y=base.y,hits=probe(y,newR,newH);
+ // No ceiling or side wall may be bypassed by adjusting the base.
+ if(blocked(hits))return null;
+ const limit=Math.abs(newR-oldR)*(1/.55-1)+.025;
+ if(hits.some(c=>c.depth>.003)){
+  if(!oldSupport)return null;
+  // Vertical correction only; no moving out of a wall or snapping to a higher platform.
+  for(let i=0;i<12;i++){
+   hits=probe(y,newR,newH);if(blocked(hits))return null;
+   const deep=hits.filter(c=>c.depth>.003);if(!deep.length)break;
+   const lift=Math.max(...deep.map(c=>(c.depth+SKIN)/c.normal[1]));
+   if(!(lift>0)||y+lift-base.y>limit)return null;y+=lift;
+  }
+  if(capsuleOverlap(collider,at(y),newR,newH))return null;
+ }
+ if(!oldSupport)return {y,grounded:false};
+ if(!supported(y,newR,newH)){
+  // Shrinking: find the same nearby supporting surface, never a distant floor.
+  let high=y,found=false;const minY=floorEnabled?Math.max(0,y-limit):y-limit;
+  for(let i=1;i<=12;i++){
+   let low=y+(minY-y)*i/12;const rows=probe(low,newR,newH);
+   if(blocked(rows))break;
+   if(rows.some(walkable)||(floorEnabled&&low<=.001)){
+    if(rows.length){for(let k=0;k<12;k++){const mid=(high+low)*.5;if(probe(mid,newR,newH).length)low=mid;else high=mid}y=high}else y=0;
+    found=true;break;
+   }
+   high=low;
+  }
+  if(!found)return {y:base.y,grounded:false};
+ }
+ if(capsuleOverlap(collider,at(y),newR,newH))return null;
+ return {y,grounded:supported(y,newR,newH)};
+}
+
 // Substep by a fraction of capsule radius, resolving exact triangle contacts. Ground probe handles resting contact.
 export function moveMeshCapsule(collider,start,delta,r,h,floorEnabled=true){
  r=Math.min(r,h/2);const p={...start},n=Math.max(1,Math.ceil(Math.hypot(delta.x,delta.y,delta.z)/Math.max(.015,r*.35)));let floor=false,ceiling=false,wall=false,trace=null;

@@ -1,3 +1,4 @@
+import {tiltVector} from './vehicle-terrain-pose.mjs?v=0.4.22';
 import {normalizeActorClipProfiles} from './player-rig-policy.mjs?v=0.4.19';
 // Data-driven class compatibility: preserve existing serialized type/kind.
 import {gearTarget} from './vehicle-gears.mjs?v=0.4.14';
@@ -25,13 +26,13 @@ export function normalizePossession(raw={}){
  for(const [key,fields] of [['vehicle',VEHICLE_FIELDS],['mounted',MOUNT_FIELDS]]){const src=v[key]||{},vals={};for(const [k,[d,a,b]] of Object.entries(fields))vals[k]=num(src[k],d,a,b);out[key]=vals}
  const slots={};for(const phase of POSSESSION_PHASES){const s=v.animations?.[phase];slots[phase]=typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)?s:preset+'_'+phase}out.animations=slots;const profiles=normalizeActorClipProfiles(v.actorClipProfiles);if(profiles.length)out.actorClipProfiles=profiles;
  out.wheels={};for(const [id,role] of Object.entries(v.wheels||{}).slice(0,64))if(/^[\d.]+:[\da-f]+$/.test(id)&&WHEEL_ROLES.includes(role))out.wheels[id]=role;
- for(const [k,[def,lo,hi]] of Object.entries(VEHICLE_DYNAMICS_FIELDS))out.vehicle[k]=num(v.vehicle?.[k],def,lo,hi);out.vehicle.dynamics=v.vehicle?.dynamics!==false;if(v.vehicle?.actorHit&&typeof v.vehicle.actorHit==='object')out.vehicle.actorHit=normalizeActorHit(v.vehicle.actorHit);
+ for(const [k,[def,lo,hi]] of Object.entries(VEHICLE_DYNAMICS_FIELDS))out.vehicle[k]=num(v.vehicle?.[k],def,lo,hi);out.vehicle.dynamics=v.vehicle?.dynamics!==false;if(typeof v.vehicle?.assistEnabled==='boolean')out.vehicle.assistEnabled=v.vehicle.assistEnabled;for(const [k,d,lo,hi] of [['assistRadius',5,.5,20],['assistWeight',.65,0,1],['assistPullSpeed',3,.1,8],['assistResponse',5,.5,15]])if(typeof v.vehicle?.[k]==='number')out.vehicle[k]=num(v.vehicle[k],d,lo,hi);if(v.vehicle?.actorHit&&typeof v.vehicle.actorHit==='object')out.vehicle.actorHit=normalizeActorHit(v.vehicle.actorHit);
  if(['directional','classic'].includes(v.vehicle?.controlMode))out.vehicle.controlMode=v.vehicle.controlMode;if(['legacy','box','circle','convex','exact'].includes(v.proxy))out.proxy=v.proxy;out.spinSign=v.spinSign===-1?-1:1;if(v.boneRig)out.boneRig=normalizeBoneRig(v.boneRig);if(Array.isArray(v.vehicleFX))out.vehicleFX=normalizeVehicleFX(v.vehicleFX);if(v.vehicleClips)out.vehicleClips=normalizeVehicleClips(v.vehicleClips);out.mountClips={idle:typeof v.mountClips?.idle==='string'?v.mountClips.idle.slice(0,120):'',move:typeof v.mountClips?.move==='string'?v.mountClips.move.slice(0,120):''};return out
 }
 export function localPoint(o,row,point){
  const [rx,ry,rz]=(row?.rotation||[0,0,0]).map(a=>a*Math.PI/180),s=row?.scale||[1,1,1],a=(o.angle??ry)-ry;let [x,y,z]=point.map((v,i)=>v*s[i]);
  [x,y]=[x*Math.cos(rz)-y*Math.sin(rz),x*Math.sin(rz)+y*Math.cos(rz)];[x,z]=[x*Math.cos(ry)+z*Math.sin(ry),-x*Math.sin(ry)+z*Math.cos(ry)];[y,z]=[y*Math.cos(rx)-z*Math.sin(rx),y*Math.sin(rx)+z*Math.cos(rx)];
- return {x:o.x+x*Math.cos(a)+z*Math.sin(a),y:(o.y||0)+y,z:o.z-x*Math.sin(a)+z*Math.cos(a)}
+ const p=tiltVector([x*Math.cos(a)+z*Math.sin(a),y,-x*Math.sin(a)+z*Math.cos(a)],o.angle||0,o.terrainPitch||0,o.terrainRoll||0);return {x:o.x+p[0],y:(o.y||0)+p[1],z:o.z+p[2]}
 }
 export const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 export const approachValue=(a,b,max)=>a+Math.sign(b-a)*Math.min(Math.abs(b-a),max);

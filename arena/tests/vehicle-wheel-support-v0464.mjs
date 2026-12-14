@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {wheelFootprint,localOffset,wheelContacts,supportBalance,supportTilt,rotateAboutSupport} from '../vehicle-wheel-support.mjs';
+import {createMeshCollider} from '../mesh-collision.mjs';
+import {exactShape,rotateExact,exactOverlap,moveExact} from '../constraint-exact-collision.mjs';
+const d={radius:1,height:1.2,vehicle:{wheelbase:2.4,wheelRadius:.35,gravity:16}},pivot=[0,.6,0],o={x:0,y:2.005,z:.65,angle:0},rate={pitch:0,roll:0};
+const flat=()=>({y:2,source:'entity'}),ledge=p=>({y:p.z<0?2:0,source:'entity'});
+const all=wheelContacts(o,d,pivot,0,flat);assert.equal(all.length,4);assert(supportBalance(o,pivot,all).stable);assert.equal(supportTilt(o,d,pivot,all,rate,.05).pitch,0);
+const rear=wheelContacts(o,d,pivot,0,ledge);assert.equal(rear.length,2);assert(rear.every(q=>q.id>=2));const balance=supportBalance(o,pivot,rear);assert(!balance.stable);assert(balance.dz>1);const tip=supportTilt(o,d,pivot,rear,rate,.05);assert(tip.pitch>0);assert(Math.abs(tip.roll)<1e-6);
+const q=rotateAboutSupport(o,tip.pitch,tip.roll,balance.anchor),a=localOffset(balance.anchor,o),b=localOffset(balance.anchor,q);assert(Math.abs(o.z+a[2]-q.z-b[2])<1e-7);assert(Math.abs(o.y+a[1]-q.y-b[1])<1e-7);const front=wheelFootprint(d,pivot)[0].local;assert(q.y+localOffset(front,q)[1]<o.y+localOffset(front,o)[1]);
+const side=wheelContacts(o,d,pivot,0,p=>({y:p.x<0?2:0,source:'entity'}));assert.equal(side.length,2);assert(supportTilt(o,d,pivot,side,rate,.05).roll<0);
+const air=wheelContacts({...o,y:6},d,pivot,0,flat);assert.equal(air.length,0);assert(supportTilt(o,d,pivot,air,{pitch:.5,roll:0},.05).pitch>0);
+const opposite=wheelContacts(o,d,pivot,0,p=>({y:p.z>0?2:0}));assert(supportTilt(o,d,pivot,opposite,rate,.05).pitch<0);
+const rotated={...o,angle:Math.PI/2,x:.65,z:0};const back=wheelContacts(rotated,d,pivot,0,p=>({y:p.x<0?2:0}));assert.equal(back.length,2);assert(supportTilt(rotated,d,pivot,back,rate,.05).pitch>0);
+const quad=(a,b,c,d)=>[[a,b,c],[a,c,d]],mesh=createMeshCollider([...quad([-5,2,-5],[5,2,-5],[5,2,0],[-5,2,0]),...quad([-5,0,-5],[5,0,-5],[5,0,5],[-5,0,5]),...quad([-5,0,0],[5,0,0],[5,2,0],[-5,2,0])]);
+const shape=exactShape(quad([-.8,0,-1.3],[.8,0,-1.3],[.8,0,1.3],[-.8,0,1.3]));const moved=moveExact(mesh,shape,o,{x:0,y:-.04,z:0},false);assert(moved.grounded);assert(Math.abs(moved.y-2)<.01);const fit=rotateExact(shape,v=>localOffset(v,q));assert(!exactOverlap(mesh,fit,[q.x,q.y+.015,q.z]));
+let sim={...o},vel={pitch:0,roll:0};for(let i=0;i<12;i++){const contacts=wheelContacts(sim,d,pivot,0,ledge),t=supportTilt(sim,d,pivot,contacts,vel,.05);vel=t.rate;sim=rotateAboutSupport(sim,t.pitch,t.roll,t.balance.anchor||pivot)}assert(sim.terrainPitch>.3);assert(sim.y<2);assert(Number.isFinite(sim.z));

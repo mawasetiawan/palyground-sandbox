@@ -1,3 +1,5 @@
+import {surfaceEdge} from './entry-surface-policy.mjs?v=0.4.64';
+import {walkSurfaceCandidates} from './mesh-collision.mjs?v=0.4.64';
 import {setEntryGuide,entryFailureFeedback} from './entry-guide-policy.mjs?v=0.4.55';
 import {navigationFailed} from './navigation-failure-policy.mjs?v=0.4.51-r8';
 import {entryPlanningSlice,entryPoseChanged} from './entry-planning-budget.mjs?v=0.4.51-r5';
@@ -51,20 +53,22 @@ function movePawn(w,p,q,c,collider,floor,dt,speed,exclude=null,guard=false){cons
 const approachRoutes=new WeakMap(),enterApproach=new WeakMap(),approachProgress=new WeakMap();
 function walkVehicleApproach(w,p,o,d,row,q,c,collider,floor,dt,now){
  if(p.grounded&&floor&&!collider&&p.y>0&&p.y<=.1&&exitClear(w,p,{x:p.x,y:0,z:p.z},c,collider))p.y=0;
- const terrain=worldTerrain(w),projectionCache=new Map(),r=actorRadius(p,c),h=actorHeight(p,c),projectImpl=v=>{if(!terrain)return v;const half=terrain.size/2;if(Math.abs(v.x)>half||Math.abs(v.z)>half)return null;const key=v.x.toFixed(5)+','+v.z.toFixed(5);if(projectionCache.has(key))return projectionCache.get(key);const y=heightAt(terrain,v.x,v.z),q=collider?projectTerrainCapsule(collider,v.x,v.z,y,r,h):{...v,y};projectionCache.set(key,q);return q},project=v=>{if(!entryTraceScope())return projectImpl(v);const t=performance.now(),q=projectImpl(v);entryMetric('project',performance.now()-t,!q);return q};
- const here=()=>({x:p.x,y:p.y||0,z:p.z}),safe=v=>freePoint(w,p,v,c,collider,null)&&looseClear(w,v,c,p),clear=(a,b)=>transferClear(w,p,a,b,c,collider,null);
- // Check support while walking; do not create airborne shortcuts on elevated maps.
- const supported=v=>floor&&v.y<=.012||!!collider&&moveMeshCapsule(collider,v,{x:0,y:-.07,z:0},actorRadius(p,c),actorHeight(p,c),floor).grounded;
- const navigableImpl=(a,b)=>{if(!terrain&&!clear(a,b))return false;const n=Math.max(1,Math.ceil(distance(a,b)/Math.max(.1,actorRadius(p,c)*.6)));let last=a;for(let i=1;i<=n;i++){const t=i/n,v=project({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});if(!v||!safe(v)||!terrain&&!supported(v)||terrain&&(Math.abs(v.y-last.y)>Math.hypot(v.x-last.x,v.z-last.z)*1.25+.035||!clear(last,v)))return false;last=v}return true},navigable=(a,b)=>{if(!entryTraceScope())return navigableImpl(a,b);const t=performance.now(),ok=navigableImpl(a,b);entryMetric('nav-edge',performance.now()-t,!ok);return ok};
+ const terrain=worldTerrain(w),projectionCache=new Map(),r=actorRadius(p,c),h=actorHeight(p,c),here=()=>({x:p.x,y:p.y||0,z:p.z}),safe=v=>freePoint(w,p,v,c,collider,null)&&looseClear(w,v,c,p),clear=(a,b)=>transferClear(w,p,a,b,c,collider,null);
+ const projectAll=(v,prior=v,wide=false)=>{const ref=prior.y,key=v.x.toFixed(4)+','+v.z.toFixed(4)+','+ref.toFixed(4)+','+wide;if(projectionCache.has(key))return projectionCache.get(key);const range=wide?{up:.8,down:1.3}:{up:.55,down:.65},out=walkSurfaceCandidates(collider,v.x,v.z,ref,r,h,floor,range);
+ // No collider is a legacy flat/terrain world. Do not fabricate a support plane above it.
+ if(!collider&&terrain&&Math.abs(v.x)<=terrain.size/2&&Math.abs(v.z)<=terrain.size/2){const y=heightAt(terrain,v.x,v.z);if(y>=ref-range.down&&y<=ref+range.up)out.push({...v,y})}
+ out.sort((a,b)=>Math.abs(a.y-ref)-Math.abs(b.y-ref));projectionCache.set(key,out);return out};
+ const project=v=>projectAll(v)[0]||null,stageProject=v=>projectAll(v,v,true).find(safe)||null;
+ const navigableImpl=(a,b)=>surfaceEdge(a,b,projectAll,safe,clear,r),navigable=(a,b)=>{if(!entryTraceScope())return navigableImpl(a,b);const t=performance.now(),ok=navigableImpl(a,b);entryMetric('nav-edge',performance.now()-t,!ok);return ok};
  let authored=q;const door={...q};const id=p.possession.itemId,seat=localPoint(o,row,d.seat);let state=approachRoutes.get(p);if(!state){state={path:null,goal:null,nextPlan:0,checkAt:0};approachRoutes.set(p,state);setEntryGuide(p,0,[door])}
  if(entryPoseChanged(state.stagePose,o)&&now>=(state.stageRetry||0)){state.stagePose={x:o.x,y:o.y,z:o.z,angle:o.angle,terrainPitch:o.terrainPitch,terrainRoll:o.terrainRoll};state.stagePlan=null;state.stageSearch=null;state.path=null;state.pathSearch=null;state.nextPlan=0;state.stageCheckAt=0;setEntryGuide(p,0,[door])}
  if(!state.stagePlan){
   if(now<(state.stageRetry||0)){approachBlockedIntent(p,q);return false}
-  if(!state.stageSearch){const ground=terrain?project(q):q;if(ground&&authored.y<ground.y)authored={...authored,y:ground.y};const center=vehicleCenter(o,constraintPivot(w,id,o,d)),shape=constraintShape(w,id,o),extent=shape?Math.hypot(shape.max[0]-shape.min[0],shape.max[2]-shape.min[2]):scaledVehiclePossession(d,row).radius*2;
+  if(!state.stageSearch){const ground=stageProject(q);if(ground&&authored.y<ground.y)authored={...authored,y:ground.y};const center=vehicleCenter(o,constraintPivot(w,id,o,d)),shape=constraintShape(w,id,o),extent=shape?Math.hypot(shape.max[0]-shape.min[0],shape.max[2]-shape.min[2]):scaledVehiclePossession(d,row).radius*2;
    state.stagePose={x:o.x,y:o.y,z:o.z,angle:o.angle,terrainPitch:o.terrainPitch,terrainRoll:o.terrainRoll};
    state.stageSearch=createEntryStageSearch(authored,center,o.angle||0,extent,r,seat)
   }
-  if(!state.stagePlan){const t=entryTraceScope()?performance.now():null,result=entryPlanningSlice(w,canWork=>stepEntryStageSearch(state.stageSearch,terrain?project:v=>({...v,y:here().y}),v=>safe(v)&&(terrain||supported(v)),(a,b)=>transferClear(w,p,a,b,c,collider,id),canWork));if(t!==null)entryMetric('stage',performance.now()-t,result.status==='missing');
+  if(!state.stagePlan){const t=entryTraceScope()?performance.now():null,result=entryPlanningSlice(w,canWork=>stepEntryStageSearch(state.stageSearch,stageProject,safe,(a,b)=>transferClear(w,p,a,b,c,collider,id),canWork));if(t!==null)entryMetric('stage',performance.now()-t,result.status==='missing');
    if(result.status==='yield'){if(entryTraceScope())entryMetric('budget-yield');approachBlockedIntent(p,q);return false}
    state.stageSearch=null;if(result.status==='missing'){state.stageRetry=now+650;setEntryGuide(p,2,[door]);if(entryTraceActive())entryEvent(p,'stage-missing',result.checks||0);approachBlockedIntent(p,q);return false}state.stagePlan=result.plan;state.stageRetry=now+350;state.stageCheckAt=now+250;if(entryTraceActive())entryEvent(p,'stage-ready',result.checks||0)
   }
@@ -76,13 +80,13 @@ function walkVehicleApproach(w,p,o,d,row,q,c,collider,floor,dt,now){
  if(state.path?.length&&now>=state.checkAt){state.checkAt=now+250;if(!navigable(here(),state.path[0])){state.path=null;state.nextPlan=now+200;setEntryGuide(p,2,[door])}}
  if(!state.path?.length&&now>=state.nextPlan){
   if(!state.pathSearch){const scaled=scaledVehiclePossession(d,row);state.goal={...q};state.pathSearch=createApproachSearch(here(),q,{step:Math.max(.28,Math.min(.6,r*1.2)),padding:Math.max(3,Math.min(12,scaled.radius*2+2)),maxNodes:450})}
-  const t=entryTraceScope()?performance.now():null,result=entryPlanningSlice(w,canWork=>stepApproachSearch(state.pathSearch,navigable,project,canWork));if(t!==null)entryMetric('path',performance.now()-t,result.status==='missing');
+  const t=entryTraceScope()?performance.now():null,result=entryPlanningSlice(w,canWork=>stepApproachSearch(state.pathSearch,navigable,(v,prior)=>projectAll(v,prior),canWork));if(t!==null)entryMetric('path',performance.now()-t,result.status==='missing');
   if(result.status==='yield'){if(entryTraceScope())entryMetric('budget-yield');approachBlockedIntent(p,q);return false}
   state.pathSearch=null;state.path=result.path;setEntryGuide(p,result.status==='ready'?1:2,result.status==='ready'?[...result.path,authored]:[door]);state.nextPlan=now+(result.status==='missing'?750:450);state.checkAt=now+250;if(entryTraceActive())entryEvent(p,result.status==='missing'?'path-missing':'path-ready',result.expanded||0,result.checks||0)
  }
  const target=state.path?.[0];if(!target){approachBlockedIntent(p,q);return false}
  const dx=target.x-p.x,dz=target.z-p.z,l=Math.hypot(dx,dz);if(l>.01){const heading=Math.atan2(dx,dz);p.angle=(p.angle||0)+angleDelta(p.angle||0,heading)*Math.min(1,dt*12);p.inputX=dx/l;p.inputZ=dz/l}
- const old=here(),len=distance(old,target),t=Math.min(1,d.approachSpeed*actorSpeedScale(p,c)*dt/Math.max(.00001,len)),next=project({x:old.x+(target.x-old.x)*t,y:old.y+(target.y-old.y)*t,z:old.z+(target.z-old.z)*t});
+ const old=here(),len=distance(old,target),t=Math.min(1,d.approachSpeed*actorSpeedScale(p,c)*dt/Math.max(.00001,len)),next=projectAll({x:old.x+(target.x-old.x)*t,y:old.y,z:old.z+(target.z-old.z)*t},old).find(v=>navigable(old,v));
  // Never push through an obstacle or snap to a waypoint if collision changed.
  if(!next||!navigable(old,next)){state.path=null;state.pathSearch=null;state.nextPlan=now+250;setEntryGuide(p,2,[door]);if(entryTraceActive())entryEvent(p,'blocked');approachBlockedIntent(p,target);return false}
  pose(p,next);if(distance(old,next)>.002)p.possession.phaseAt=now;if(distance(next,target)<.025){if(navigable(next,target)){pose(p,target);state.path.shift();setEntryGuide(p,1,[...state.path,authored])}else {state.path=null;setEntryGuide(p,2,[door])}}

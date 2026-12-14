@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {createMeshCollider,walkSurfaceCandidates,capsuleOverlap} from '../mesh-collision.mjs';
+import {createApproachSearch,stepApproachSearch} from '../approach-navigation.mjs';
+import {surfaceEdge} from '../entry-surface-policy.mjs';
+const quad=(a,b,c,d)=>[[a,b,c],[a,c,d]],floor=(y,x0,x1,z0,z1)=>quad([x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]),r=.38,h=1.65;
+const mesh=createMeshCollider([...floor(0,-8,8,-8,8),...floor(3,-5,5,-5,5)]);
+const project=(q,p=q)=>walkSurfaceCandidates(mesh,q.x,q.z,p.y,r,h,false);
+assert(Math.abs(project({x:0,y:3,z:0})[0].y-3)<.02);
+assert(Math.abs(project({x:0,y:0,z:0})[0].y)<.02);
+assert.equal(project({x:0,y:1.5,z:0}).length,0);
+assert.equal(project({x:7,y:3,z:0}).length,0);
+const safe=q=>!capsuleOverlap(mesh,q,r,h),clear=(a,b)=>{const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z)/.07));for(let i=1;i<=n;i++){const t=i/n;if(!safe({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t}))return false}return true};
+const start={x:-3,y:3.002,z:0},goal={x:3,y:3.002,z:0};assert(surfaceEdge(start,goal,project,safe,clear,r));assert(!surfaceEdge(start,{...goal,y:.002},project,safe,clear,r));assert(!surfaceEdge(start,{x:7,y:3.002,z:0},project,safe,clear,r));
+const search=createApproachSearch(start,goal);assert.equal(stepApproachSearch(search,(a,b)=>surfaceEdge(a,b,project,safe,clear,r),project,()=>true).status,'ready');
+const ramp=createMeshCollider(quad([-3,0,-2],[3,1.2,-2],[3,1.2,2],[-3,0,2]));const rp=(q,p=q)=>walkSurfaceCandidates(ramp,q.x,q.z,p.y,r,h,false);const ra=rp({x:-2,y:.2,z:0})[0],rb=rp({x:2,y:1,z:0})[0];assert(ra&&rb&&rb.y>ra.y+.6);assert(surfaceEdge(ra,rb,rp,q=>!capsuleOverlap(ramp,q,r,h),()=>true,r));
+const gap=createMeshCollider([...floor(2,-4,-1,-2,2),...floor(2,1,4,-2,2)]);const gp=(q,p=q)=>walkSurfaceCandidates(gap,q.x,q.z,p.y,r,h,false);assert(!surfaceEdge({x:-2,y:2.002,z:0},{x:2,y:2.002,z:0},gp,()=>true,()=>true,r));
+const low=createMeshCollider([...floor(0,-2,2,-2,2),...floor(1,-2,2,-2,2)]);assert.equal(walkSurfaceCandidates(low,0,0,0,r,h,false).length,0);
+const flat=(q,p=q)=>[{...q,y:0}],a={x:3,y:0,z:0},b={x:-3,y:0,z:0};const obstacle=(a,b)=>{for(let i=0;i<=20;i++){const t=i/20,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;if(Math.abs(x)<1&&Math.abs(z)<1)return false}return true};const detour=createApproachSearch(a,b);let result;do{let budget=15;result=stepApproachSearch(detour,obstacle,flat,()=>budget-->0)}while(result.status==='yield');assert.equal(result.status,'ready');assert(result.path.length>1);assert(result.path.every((q,i)=>obstacle(i?result.path[i-1]:a,q)));

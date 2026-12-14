@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import {buildGISAttributes,nearbySpawnPoints,initialGISSpawnGroups,inCrosswalk,pedestrianMoveAllowed,zebraTriangles,crossingInput} from '../gis-traffic-attributes.mjs';
+import {buildGISAttributes,nearbySpawnPoints,initialGISSpawnGroups,inCrosswalk,pedestrianMoveAllowed,zebraTriangles,crossingInput,nearestCrosswalk,roadEscapeDirection,notePedestrianBlock} from '../gis-traffic-attributes.mjs';
 import {detectJunctions,junctionPatches} from '../road-junctions.mjs';
 import {normalizeRoad,buildRoadNetwork,junctionAttachmentValid} from '../road-network.mjs';
 import {normalizeTraffic} from '../route-traffic-policy.mjs';
 const row=(id,points,width=8)=>({id,points,closed:false,road:normalizeRoad({enabled:true,width}),traffic:normalizeTraffic({},normalizeRoad({enabled:true,width}))});
 const a=row('gisroad_1_0',[[0,0,-250],[0,0,250]]),b=row('gisroad_2_0',[[-100,0,0],[100,0,0]]),nodes=detectJunctions([a,b],{terrain:true}),attr=buildGISAttributes([a,b],nodes);
 assert.equal(nodes.length,1);const r=attr.byRoad.get(a.id);assert(r.vehicle.length>0);assert(r.pedestrian.length>0);assert(r.zebra.length>=5);
-assert(r.vehicle.every(p=>Math.abs(Math.abs(p.x)-2)<.001));assert(r.pedestrian.every(p=>Math.abs(p.x)>4));assert(r.vehicle.every(p=>Math.hypot(p.x,p.z)>7));
+assert(r.vehicle.every(p=>Math.abs(Math.abs(p.x)-6.3)<.001));assert(r.pedestrian.every(p=>Math.abs(p.x)>4));assert(r.vehicle.every(p=>Math.hypot(p.x,p.z)>7));
 const stations=[0,...r.zebra.map(q=>q.s).sort((a,b)=>a-b),500];assert(stations.every((v,i)=>!i||v-stations[i-1]<=100));
 assert(r.zebra.every(q=>Math.abs(q.z)>7));assert.deepEqual(buildGISAttributes([a,b],nodes).crosswalks,attr.crosswalks);
 assert(nearbySpawnPoints(r.vehicle,[{x:0,z:200}]).every(p=>p.d>=12&&p.d<=125));assert.equal(initialGISSpawnGroups(r.vehicle,3).length,3);
@@ -20,3 +20,11 @@ const corner=junctionPatches(nodes[0],1.5)[0];assert(corner.attachment.every(a=>
 const straight=[row('gisroad_10_0',[[-20,0,0],[20,0,0]]),row('gisroad_11_0',[[0,0,-20],[0,0,20]])],ns=detectJunctions(straight,{terrain:true});const flat=buildRoadNetwork(straight,{nodes:ns,terrain:true,defaultRadius:0}),round=buildRoadNetwork(straight,{nodes:ns,terrain:true,defaultRadius:1.5});
 assert(round.reduce((s,r)=>s+r.vertices.length,0)>flat.reduce((s,r)=>s+r.vertices.length,0));
 const short=row('gisroad_3_0',[[0,0,0],[0,0,4]]);assert.equal(buildGISAttributes([short],[]).crosswalks.length,0);
+
+assert(r.vehicle.every(p=>p.parking&&attr.roadHits(p,.35).length===0));
+const park=attr.parkingPoint(r.vehicle[0],3.5);assert(park&&Math.abs(park.x)>=7.85);assert.equal(attr.roadHits(park,3.75).length,0);
+const off={x:5,z:q.z+18};assert(nearestCrosswalk(attr,off,{routeId:a.id},'',125));assert(!nearestCrosswalk(attr,off,{routeId:'missing'},'',125));
+const escape={x:0,z:away};const dir=roadEscapeDirection(attr,escape,()=>1);assert(dir&&Math.abs(dir.x)>.9);
+const cornerEscape=roadEscapeDirection(attr,{x:0,z:0},()=>1);assert(cornerEscape&&Math.hypot(cornerEscape.x,cornerEscape.z)>.9);
+const stranded={...escape,aiSource:'stuck',hp:100,grounded:true};const out=crossingInput(attr,stranded,profile,base,3000,()=>1,{},()=>.99);assert.equal(stranded.aiState,'exit_road');assert(Math.abs(out.x)>.9);
+const seeker={...off,aiSource:'seek',hp:100,grounded:true};notePedestrianBlock(seeker,0);notePedestrianBlock(seeker,600);const search=crossingInput(attr,seeker,profile,base,700,()=>1,{},()=>.99,false);assert.equal(seeker.aiState,'seek_zebra');assert(Math.hypot(search.x,search.z)>.9);

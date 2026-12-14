@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {GRASS_GROUPS,grassSettings,grassWidthAt,grassTiles,grassAnchors,grassMask,grassHash,GRASS_TILE} from '../gis-grass-policy.mjs';
+import {gisSettings,storedGISSettings} from '../gis-surface-policy.mjs';
+const s=grassSettings();assert.equal(s.enabled,true);assert.equal(s.density,90);assert.equal(s.range,18);assert.equal(s.maxInstances,60000);
+assert.equal(grassSettings({density:999}).density,220);assert.equal(grassSettings({density:-1}).density,0);assert.equal(grassSettings({enabled:false}).enabled,false);assert.equal(grassSettings({root:'bad'}).root,s.root);
+assert.equal(grassWidthAt(0,s),1);assert.equal(grassWidthAt(1,s),0);
+const broad=grassSettings({rootWidth:2.5,tipWidth:1.3,tipSharpness:1});assert.equal(grassWidthAt(0,broad),2.5);assert.equal(grassWidthAt(1,broad),1.3);
+const sharp=grassSettings({tipSharpness:1}),blunt=grassSettings({tipSharpness:0});assert(grassWidthAt(.85,sharp)<grassWidthAt(.85,blunt));assert(grassWidthAt(.3,grassSettings({rootBulge:1}))>grassWidthAt(.3,s));
+assert(grassSettings({gradientStart:.9,gradientLength:.9}).gradientLength<.101);assert.equal(grassSettings({range:4,fadeDistance:20}).fadeDistance,4);
+assert.equal(gisSettings({}).grass.enabled,true);assert(!Object.hasOwn(storedGISSettings({}),'grass'));assert.equal(storedGISSettings({grass:{enabled:false,density:23}}).grass.density,23);
+const tiles=grassTiles({x:0,z:0},10000,s);assert(tiles.length<80);assert(tiles.every(t=>t.d<s.range));assert(tiles.every((t,i)=>!i||t.d>=tiles[i-1].d));
+const tile=tiles[0],h=(x,z)=>x*.01+z*.02,first=grassAnchors(tile,s,h),second=grassAnchors(tile,s,h);assert.deepEqual(first,second);assert(first.length/4<=s.tileCap);assert(first.length/4>=3000);assert(first.every(Number.isFinite));assert.equal(grassAnchors(tile,{...s,density:0},h).length,0);assert.equal(grassAnchors(tile,{...s,enabled:false},h).length,0);
+const changed=grassAnchors(tile,{...s,seed:2},h);assert.notEqual(changed[0],first[0]);assert(grassAnchors(tile,{...s,tileCap:200},h).length/4<=200);
+const edge=grassTiles({x:49,z:49},100,s);assert(edge.every(t=>t.R<=50&&t.B<=50));assert(grassTiles({x:100000,z:100000},100,s).length===0);
+const roads=[{points:[[-10,0,0],[10,0,0]],road:{enabled:true,width:4}}],building={points:[[3,5],[8,5],[8,10],[3,10]]},actor={type:'building',position:[-5,0,6],scale:[1,1,1],rotation:[0,90,0],entity:{foundationWidth:4,foundationDepth:2,padding:0}},mask=grassMask(roads,[building],[actor],[],s);
+assert(!mask(0,0));assert(!mask(0,2.2));assert(mask(0,3));assert(!mask(5,7));assert(!mask(-5,6));assert(mask(-9,9));assert(grassMask(roads,[building],[],[],{...s,maskBuildings:false})(5,7));
+const masked=grassAnchors(tile,s,h,mask);for(let i=0;i<masked.length;i+=4)assert(mask(tile.x+masked[i],tile.z+masked[i+2]));

@@ -103,6 +103,14 @@ export function releasePossession(w,id,p,c,collider=null,forced=true,abandon=fal
  Object.assign(o,{state:'ground',useBy:'',...(o.trafficRoute?{trafficResumeAt:(w.at||0)+2500,trafficActive:false,trafficLOD:2}:{})});if(d.preset!=='vehicle'||forced||!o.exitBraking){stopVehicle(o);delete o.exitBraking}if(d.preset==='vehicle')o.vehicleState=o.exitBraking?'braking':'idle'}
  approachRoutes.delete(p);enterApproach.delete(p);approachProgress.delete(p);delete p.entryGuide;delete p.possession;p.inputX=p.inputZ=0;p.vy=0;p.dashUntil=0;p.chargeAt=0;if(!keepAction){p.action='idle';p.actionUntil=0;p.actionSerial=(p.actionSerial||0)+1}p.grounded=collider?moveMeshCapsule(collider,p,{x:0,y:-.025,z:0},actorRadius(p,c),actorHeight(p,c),worldFloorEnabled(w)).grounded:worldFloorEnabled(w)&&p.y<=.01;if(momentum)queueVehicleExitHit(w,id,momentum.x,momentum.z);return true
 }
+// Cancel exposed entry before damage/knockback. Keep a safe on-foot position if possible.
+export function cancelPossessionEntryOnHit(w,id,p,c,collider,now,recoveryMs){
+ const s=p.possession;if(!s||!['approach','enter','active'].includes(s.phase))return false;
+ if(s.phase!=='approach'&&exitClear(w,p,{x:p.x,y:p.y||0,z:p.z},c,collider))s.phase='approach';
+ releasePossession(w,id,p,c,collider,true);
+ p.entryImpactUntil=now+Math.max(500,recoveryMs||0);p.cooldown=Math.max(p.cooldown||0,p.entryImpactUntil);
+ return !p.possession
+}
 function failVehicleEntry(w,id,p,c,collider,now,reason){const s=p.possession;if(!s||!['approach','enter'].includes(s.phase))return;const o=w.items[s.itemId],d=o&&itemDefinition(w,o,c).possession,door=o&&d?localPoint(o,itemActor(w,o.actorId),d.approach):null;if(s.phase==='enter'){const safe=from(s.safe);if(safe&&freePoint(w,p,safe,c,collider))pose(p,safe);s.phase='approach'}releasePossession(w,id,p,c,collider,true);if(navigationFailed(p,now)){entryFailureFeedback(p,now);if(door)setEntryGuide(p,2,[door],now+4000);if(entryTraceActive())entryEvent(p,'navigation-failed',reason)}}
 export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh){const tracked=p.possession&&['approach','enter'].includes(p.possession.phase),t=tracked?beginEntryScope():null;try{return stepPossessionImpl(w,id,p,inp,actions,c,dt,now,collider,floor,fresh)}finally{endEntryScope(t)}}
 function stepPossessionImpl(w,id,p,inp,actions,c,dt,now,collider,floor,fresh){

@@ -27,12 +27,23 @@ export function closestSegmentTriangle(p,q,t){
  consider([q,pointTriangle(q,a,b,c)]);for(const [x,y] of [[a,b],[b,c],[c,a]])consider(segmentPair(p,q,x,y));return pair
 }
 const overlaps=(a,b)=>a.min.every((v,i)=>v<=b.max[i]&&a.max[i]>=b.min[i]);
-function bounds(rows){return {min:[0,1,2].map(i=>Math.min(...rows.map(t=>t.min[i]))),max:[0,1,2].map(i=>Math.max(...rows.map(t=>t.max[i])))}}
+function bounds(rows){const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];for(const t of rows)for(let i=0;i<3;i++){if(t.min[i]<min[i])min[i]=t.min[i];if(t.max[i]>max[i])max[i]=t.max[i]}return {min,max}}
 function tree(rows){if(!rows.length)return null;const box=bounds(rows);if(rows.length<=12)return {...box,rows};const span=sub(box.max,box.min),axis=span.indexOf(Math.max(...span));rows.sort((a,b)=>a.min[axis]+a.max[axis]-b.min[axis]-b.max[axis]);const m=rows.length>>1;return {...box,left:tree(rows.slice(0,m)),right:tree(rows.slice(m))}}
 export function createMeshCollider(raw,maxTriangles=MAX_WORLD_TRIANGLES){
  if(raw.length>Math.min(maxTriangles,MAX_WORLD_TRIANGLES+131072))throw Error('World collision triangle budget exceeded. No simplification applied.');
  const rows=[];for(const v of raw){if(v.length!==3||v.some(p=>p.length!==3||p.some(n=>!Number.isFinite(n))))throw Error('Invalid collision vertex');const n=cross(sub(v[1],v[0]),sub(v[2],v[0]));if(len2(n)<1e-18)continue;rows.push({v,normal:norm(n),min:[0,1,2].map(i=>Math.min(...v.map(p=>p[i]))),max:[0,1,2].map(i=>Math.max(...v.map(p=>p[i])))})}
  const root=tree(rows);return {count:rows.length,query(box){const out=[];function visit(t){if(!t||!overlaps(t,box))return;if(t.rows){for(const r of t.rows)if(overlaps(r,box))out.push(r)}else{visit(t.left);visit(t.right)}}visit(root);return out}}
+}
+// Exact terrain triangle queries without allocating a world-sized BVH. The cell diagonal
+// matches world-gis.heightAt and terrainTriangles. Cached cells are bounded and disposable.
+export function createTerrainCollider(g,obstacles=null){
+ const n=g.n,step=g.size/(n-1),h=g.size/2,H=g.heights,cache=new Map(),limit=8192;
+ const vertex=(x,z)=>[x*step-h,H[z*n+x]/10,z*step-h];
+ const row=v=>({v,normal:norm(cross(sub(v[1],v[0]),sub(v[2],v[0]))),min:[0,1,2].map(i=>Math.min(v[0][i],v[1][i],v[2][i])),max:[0,1,2].map(i=>Math.max(v[0][i],v[1][i],v[2][i]))});
+ function cells(x,z){const key=z*(n-1)+x;let rows=cache.get(key);if(rows)return rows;const a=vertex(x,z),b=vertex(x+1,z),c=vertex(x,z+1),d=vertex(x+1,z+1);rows=[row([a,c,b]),row([b,c,d])];if(cache.size>=limit)cache.delete(cache.keys().next().value);cache.set(key,rows);return rows}
+ return {count:2*(n-1)**2+(obstacles?.count||0),vehicleObstacles:obstacles,query(box){const out=obstacles?obstacles.query(box):[];if(box.max[0]<-h||box.min[0]>h||box.max[2]<-h||box.min[2]>h)return out;
+ const lo=v=>clamp(Math.ceil((v+h)/step)-1,0,n-2),hi=v=>clamp(Math.floor((v+h)/step),0,n-2),x0=lo(box.min[0]),x1=hi(box.max[0]),z0=lo(box.min[2]),z1=hi(box.max[2]);
+ for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){const k=z*n+x,a=H[k]/10,b=H[k+1]/10,c=H[k+n]/10,d=H[k+n+1]/10;if(Math.max(a,b,c,d)<box.min[1]||Math.min(a,b,c,d)>box.max[1])continue;for(const t of cells(x,z))if(overlaps(t,box))out.push(t)}return out},get cachedCells(){return cache.size}}
 }
 function contacts(collider,p,r,h,previous){
  const a=[p.x,p.y+r,p.z],b=[p.x,p.y+Math.max(r,h-r),p.z],box={min:[p.x-r,p.y,p.z-r],max:[p.x+r,p.y+Math.max(2*r,h),p.z+r]},out=[];

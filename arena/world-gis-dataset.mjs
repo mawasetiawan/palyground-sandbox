@@ -22,7 +22,7 @@ export function normalizeDataset(raw){
 }
 export function captureDataset(capture){return normalizeDataset({schema:'roundbox.gis/2',gis:capture.gis,roads:capture.roads})}
 export function chunkPlan(dataset,options,overrides={},seamless=false){
- const raw=dataset.gis,g=options?gradedTerrain(raw,dataset.roads,options):raw,n=g.n-1,div=g.size>500?4:g.size>250?2:1,cells=n/div,size=g.size/div,h=g.size/2,out=[];
+ const raw=dataset.gis,g=options?gradedTerrain(raw,dataset.roads,options):raw,n=g.n-1,div=Math.max(g.size>500?4:g.size>250?2:1,seamless?Math.ceil(n/128):1),cells=n/div,size=g.size/div,h=g.size/2,out=[];
  for(let z=0;z<div;z++)for(let x=0;x<div;x++)out.push({id:x+'_'+z,x:x*cells,z:z*cells,cells,minX:-h+x*size,minZ:-h+z*size,maxX:-h+(x+1)*size,maxZ:-h+(z+1)*size,roads:[],buildings:[]});
  const coord=v=>Math.max(0,Math.min(div-1,Math.floor((v+h)/size)));
  const settings=options?gisSettings(options):null,nodes=settings?detectJunctions(dataset.roads.map(r=>({...r,road:gisRoadProfile(r.road,settings)})),{terrain:true}):[];out.junctions=nodes;const fixed=new Set(nodes.map(n=>Math.round(n.position[0]*10)+','+Math.round(n.position[2]*10)));for(const raw of dataset.roads){const r=settings?{...raw,road:gisRoadProfile(raw.road,settings),points:smoothGISRoad(raw.points,dataset.gis,settings,fixed)}:raw;

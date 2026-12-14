@@ -1,0 +1,27 @@
+import {effectiveItemDefinition,normalizeActor,normalizeDefinition,serializeWorldLayout,MAX_AI_ACTORS} from './world-config.mjs?v=0.4.17';
+export const RACK_KEY='rb3.objectTemplates.v1',RACK_LIMIT=128;
+const clone=v=>JSON.parse(JSON.stringify(v)),schema='roundbox.object-template-rack/1',types=['scene','item','spawn','npc','enemy','ai_spawner','route'];
+function validId(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{1,48}$/.test(v)}
+export function validateRack(raw){if(raw?.schema!==schema||!Array.isArray(raw.entries)||raw.entries.length>RACK_LIMIT)throw Error('Invalid object rack; original data preserved.');const seen=new Set();for(const t of raw.entries){if(!validId(t?.id)||seen.has(t.id)||typeof t.name!=='string'||!t.name.trim()||t.name.length>64||typeof t.scope!=='string'||!types.includes(t.actor?.type)||!validId(t.actor.id)||t.actor.type==='item'&&!t.definition)throw Error('Invalid object template; original data preserved.');seen.add(t.id)}return raw}
+export function readRack(storage=localStorage){const text=storage.getItem(RACK_KEY);if(text===null)return {schema,entries:[]};try{return validateRack(JSON.parse(text))}catch(e){throw Error('Object rack cannot be read. Export/recover original storage before editing: '+e.message)}}
+export function writeRack(doc,storage=localStorage){validateRack(doc);const text=JSON.stringify(doc);if(new Blob([text]).size>2*1024*1024)throw Error('Object rack exceeds 2 MiB; no changes saved.');storage.setItem(RACK_KEY,text);return doc}
+export function makeTemplate(layout,actor,cfg,scope,id){
+ if(!types.includes(actor?.type)||!validId(id))throw Error('Select a valid world actor.');const row=clone(actor);let definition=null;
+ if(row.type==='item'){definition=effectiveItemDefinition(layout,actor,cfg);if(!definition)throw Error('Item definition unavailable.');delete row.itemAttributeGroup;delete row.itemOverrides}
+ if(row.type==='route'&&row.traffic?.spawn?.source){const [kind,key]=row.traffic.spawn.source.split(':');definition=kind==='actor'?effectiveItemDefinition(layout,layout.actors.find(a=>a.id===key),cfg):layout.definitions.find(d=>d.id===key);if(!definition)throw Error('Route vehicle source unavailable.')}
+ return {id,name:String(actor.name||actor.type).slice(0,64),scope:String(scope),actor:row,...(definition?{definition:clone(definition)}:{})}
+}
+const equalDefinition=(a,b)=>{const {id:ai,...aa}=a,{id:bi,...bb}=b;return JSON.stringify(aa)===JSON.stringify(bb)};
+export function instantiateTemplate(template,layout,cfg,{actorId,definitionId,position,scope,lobbyOnly=false,clearRoute=false}){
+ validateRack({schema,entries:[template]});const a=clone(template.actor);
+ if(!validId(actorId)||layout.actors.some(r=>r.id===actorId))throw Error('Fresh actor ID required.');if(lobbyOnly&&!['scene','spawn'].includes(a.type))throw Error('This actor type is not allowed in Lobby.');
+ if(layout.actors.length>=64)throw Error('Maximum 64 actors.');const next={...layout,actors:layout.actors.slice(),definitions:layout.definitions.slice()};a.id=actorId;a.name=template.name;a.position=position.slice();delete a.itemAttributeGroup;
+ if(a.ai?.routeId&&(template.scope!==scope||!layout.actors.some(r=>r.type==='route'&&r.id===a.ai.routeId))){if(!clearRoute)throw Error('Template route belongs to another map. Confirm to place without that route.');a.ai.routeId=''}
+ if(template.definition){const normal=normalizeDefinition({...template.definition,id:definitionId},cfg);let d=next.definitions.find(d=>equalDefinition(normalizeDefinition(d,cfg),normal));if(!d){if(next.definitions.length>=24)throw Error('Maximum 24 item definitions; rack unchanged.');if(!validId(definitionId)||next.definitions.some(d=>d.id===definitionId))throw Error('Fresh definition ID required.');d=normal;next.definitions.push(d)}
+ if(a.type==='item'){a.defId=d.id;delete a.itemOverrides}
+ if(a.type==='route'&&a.traffic?.spawn?.source)a.traffic.spawn.source='def:'+d.id
+ }
+ const row=normalizeActor(a,cfg.arena);if(!row)throw Error('Invalid template actor.');next.actors.push(row);
+ if(next.actors.reduce((n,a)=>n+(a.ai?.count||0),0)>MAX_AI_ACTORS)throw Error('Maximum '+MAX_AI_ACTORS+' AI actors.');
+ serializeWorldLayout(next,cfg);if(JSON.stringify(next).length>24000)throw Error('World layout exceeds 24 KB. Template not placed.');return {layout:next,actor:row}
+}

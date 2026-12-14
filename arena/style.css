@@ -940,3 +940,33 @@ body.rb3-active>.rb3-fullscreen-toggle{display:block!important;bottom:max(12px,e
 /* PLAY must sit above all transformed carousel cards, with a separate pointer target. */
 #rb3 .rb3-map-rail{z-index:0;isolation:isolate}#rb3 .rb3-lobby-play{z-index:110;pointer-events:auto;touch-action:manipulation}#rb3 .rb3-lobby-play:disabled{cursor:wait;opacity:.7}
 
+
+/* 0.4.18: scoped asset inspector / shared object rack. Existing Properties grid unchanged. */
+dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
+.rb3-asset-inspector header{padding-bottom:10px;border-bottom:1px solid #dce7ff24}
+.rb3-asset-inspector header strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rb3-preview-type{font-size:10px;letter-spacing:.09em;color:#c4ae7e}
+.rb3-preview-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,260px);gap:12px;margin-top:12px;align-items:start}
+.rb3-preview-viewport,.rb3-preview-side{min-width:0}
+.rb3-asset-inspector .rb3-asset-preview-stage{height:clamp(210px,52dvh,530px);border:1px solid #ffffff18;background:radial-gradient(ellipse at center,#333f50,#141923)}
+.rb3-preview-side{display:flex;flex-direction:column;gap:8px;max-height:65dvh;overflow:auto}
+.rb3-preview-side h4{margin:0;font-size:12px;font-weight:600;color:#ccd6e8}
+.rb3-asset-inspector .rb3-preview-icon{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:32px;height:32px;font-size:16px;flex:none;padding:0}
+.rb3-preview-icon:hover,.rb3-preview-icon[aria-pressed=true]{border-color:#eac36d;color:#ffe1a0}
+.rb3-preview-danger{color:#eaa8a8}
+.rb3-preview-transport{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0;font-size:11px}
+.rb3-preview-transport input[type=range]{flex:1;min-width:75px;accent-color:#efc66b}
+.rb3-preview-transport output{font-variant-numeric:tabular-nums;color:#c6cfdf;min-width:78px}
+.rb3-preview-meta,.rb3-preview-material,.rb3-preview-clips{width:100%;min-width:0;box-sizing:border-box;padding:9px;border:1px solid #ffffff17;border-radius:7px;background:#0b101a45}
+.rb3-preview-meta summary,.rb3-preview-material summary{font-size:12px;cursor:pointer}
+.rb3-preview-clips{display:grid;gap:7px}
+.rb3-asset-inspector .rb3-preview-clips select{width:100%;max-width:100%;min-width:0}
+.rb3-asset-inspector .rb3-asset-preview-controls{display:grid;gap:8px;min-width:0}
+.rb3-rack-tabs{display:inline-flex;gap:3px}
+.rb3-rack-tabs button[aria-pressed=true]{color:#ffe0a0;border-color:#d9ad55}
+.rb3-rack-card{display:flex;flex-direction:column;gap:3px;min-width:0}
+.rb3-rack-card .rb3-asset-tile{width:100%;min-width:0}
+.rb3-rack-type{font-size:10px;color:#9ba9bf;text-transform:uppercase}
+.rb3-rack-actions{display:flex;justify-content:center;gap:3px}
+.rb3-rack-actions button{padding:2px 7px;min-width:24px;font-size:12px}
+@media(max-width:680px){.rb3-preview-workspace{grid-template-columns:1fr;gap:8px}.rb3-asset-inspector .rb3-asset-preview-stage{height:clamp(170px,39dvh,320px)}.rb3-preview-side{max-height:none}.rb3-preview-type{display:none}}

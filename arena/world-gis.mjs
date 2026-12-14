@@ -121,15 +121,15 @@ export async function fetchOSMWays(query,{signal,onProgress=()=>{},request=globa
  }
  throw Error('All OSM servers unavailable ('+failures.join('; ')+'). Use Import OSM file or retry later. No world data was changed.')
 }
-export async function captureGIS(lat,lon,size,signal,onProgress=()=>{},{osmText}={}){
+export async function captureGIS(lat,lon,size,signal,onProgress=()=>{},{stream=false,osmText}={}){
  const b=bounds(lat,lon,size),query='[out:json][timeout:20];(way["highway"]('+b.join(',')+');way["building"]('+b.join(',')+'););out geom;';
- const maxElements=5000;const osm=osmText!==undefined?decodeOSM(osmText,{maxElements}):await fetchOSMWays(query,{signal,onProgress,maxElements,providers:osmProviders(lat,lon)});
+ const maxElements=stream?20000:5000;const osm=osmText!==undefined?decodeOSM(osmText,{maxElements}):await fetchOSMWays(query,{signal,onProgress,maxElements,providers:osmProviders(lat,lon)});
  onProgress('OSM data received. Loading elevation tiles…');
- const n=GIS_GRID,zoom=13,tiles=new Map();
+ const n=stream?(size>500?65:size>250?33:17):GIS_GRID,zoom=13,tiles=new Map();
  async function tile(tx,ty){const key=tx+'/'+ty;if(!tiles.has(key))tiles.set(key,(async()=>{const r=await fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+zoom+'/'+key+'.png',{signal});if(!r.ok)throw Error('DEM HTTP '+r.status);const bitmap=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none'});try{const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0);return ctx.getImageData(0,0,256,256).data}finally{bitmap.close()}})());return tiles.get(key)}
  async function pixel(x,y){const tx=Math.floor(x/256),ty=Math.floor(y/256),p=await tile(tx,ty),i=((y-ty*256)*256+x-tx*256)*4;if(p[i+3]!==255)throw Error('Missing DEM sample');return p[i]*256+p[i+1]+p[i+2]/256-32768}
  async function elevation(lat,lon){const [X,Y]=mercator(lat,lon,zoom).map(v=>v-.5),x=Math.floor(X),y=Math.floor(Y),u=X-x,v=Y-y;const [a,b,c,d]=await Promise.all([pixel(x,y),pixel(x+1,y),pixel(x,y+1),pixel(x+1,y+1)]);return a*(1-u)*(1-v)+b*u*(1-v)+c*(1-u)*v+d*u*v}
  const absolute=await Promise.all(Array.from({length:n*n},(_,i)=>elevation(...worldPoint((i%n/(n-1)-.5)*size,(Math.floor(i/n)/(n-1)-.5)*size,lat,lon))));
  const base=Math.floor(Math.min(...absolute)*10)/10,g={version:1,lat,lon,size,n,base,heights:absolute.map(v=>Math.max(0,Math.round((v-base)*10))),buildings:[]};
- const result=convertOSM(osm.elements,g);g.buildings=result.buildings;return {gis:normalizeGIS(g,size),roads:result.roads,warnings:result.warnings}
+ const result=convertOSM(osm.elements,g);g.buildings=result.buildings;return {gis:stream?g:normalizeGIS(g,size),roads:result.roads,warnings:result.warnings}
 }

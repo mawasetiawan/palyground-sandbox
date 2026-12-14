@@ -1,3 +1,4 @@
+import {cachedGIS} from './world-gis-store.mjs?v=0.4.17';
 import {distinctActorAssets} from './actor-equipment-policy.mjs?v=0.3.90';
 import {SIDE_SLOTS,equipmentKey} from './asset-slot-catalog.mjs?v=0.3.55';
 import {vehicleAIInput,resetVehicleAI} from './vehicle-route-ai.mjs?v=0.4.07';
@@ -23,7 +24,7 @@ export function provokeNPC(w,p,attacker,c,now){if(p.actorType!=='npc'||!p.hp||!a
 
 // Cache immutable captured-layout lanes once per map; they are world-space and directional.
 const roadRouteCache=new WeakMap();
-export function roadRouteCandidates(layout){if(!layout)return [];if(!roadRouteCache.has(layout)){const rows=[];for(const row of layout.actors||[]){if(row.type!=='route'||!row.road?.enabled||row.road.lanes===false&&!row.traffic)continue;const lanes=routeTrafficPaths(row).pedestrian;lanes.forEach((points,i)=>{if(row.closed&&points.length>2)points=points.slice(0,-1);rows.push({id:row.id,lane:row.id+':'+i,points,closed:row.closed})})}roadRouteCache.set(layout,rows)}return roadRouteCache.get(layout)}
+export function roadRouteCandidates(layout){if(!layout)return [];if(!roadRouteCache.has(layout)){const rows=[];for(const row of [...(layout.actors||[]),...(cachedGIS(layout.gisRef)?.roads||[])]){if(row.type!=='route'||!row.road?.enabled||row.road.lanes===false&&!row.traffic)continue;const lanes=routeTrafficPaths(row).pedestrian;lanes.forEach((points,i)=>{if(row.closed&&points.length>2)points=points.slice(0,-1);rows.push({id:row.id,lane:row.id+':'+i,points,closed:row.closed})})}roadRouteCache.set(layout,rows)}return roadRouteCache.get(layout)}
 export function nearestRoadLane(layout,p,profile,c,exclude=''){let best=null;const edge=c.arena/2-c.playerRadius;for(const row of roadRouteCandidates(layout)){if(profile.routeId&&row.id!==profile.routeId||row.lane===exclude)continue;for(let i=0;i<row.points.length-(row.closed?0:1);i++){const [x,y,z]=row.points[i],d=Math.hypot(p.x-x,p.z-z);if(Math.abs(x)>edge||Math.abs(z)>edge||Math.abs((p.y||0)-y)>=1||d>profile.routeJoinRadius)continue;if(!best||d<best.d)best={...row,i,d,dir:1,remaining:row.points.length}}}return best}
 
 export function aiInput(w,id,p,c,now,probe=null){const profile=aiProfile(w,p),base={conn:'ai:'+id,at:now,seq:w.tick||0,pick:p.pick||0,hit:p.hit||0,throw:p.throw||0,jump:p.jump||0,dash:p.dash||0,flyUp:false,flyDown:false,prone:false,x:0,z:0,charging:false,walk:false};if(!profile||w.phase!=='playing')return base;const driving=vehicleAIInput(w,id,p,c,profile,base,now,probe);if(driving)return driving;let s=memory.get(p);if(!s){s={random:rng(hash(id)),next:0,goal:null,patrol:0,chargeAt:null,side:1,route:null,seenInteractions:new Map(),output:{x:0,z:0,walk:false,aim:null}};memory.set(p,s)}

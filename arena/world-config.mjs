@@ -1,3 +1,4 @@
+import {normalizeGISRef} from './world-gis-dataset.mjs?v=0.4.17';
 import {normalizeGIS} from './world-gis.mjs?v=0.4.16';
 import {normalizeVehiclePresets} from './vehicle-presets.mjs?v=0.3.97';
 import {normalizePossession} from './possession-config.mjs?v=0.3.92';
@@ -68,11 +69,11 @@ export function normalizeWorldLayout(raw,c={}){
  for(const a of raw.actors){const row=normalizeActor(a,c.arena??22);if(!row||ids.has(row.id)||row.type==='item'&&!defs.has(row.defId)||row.type==='route'&&row.points.length<2)return null;if(row.type==='item'&&row.itemOverrides){row.itemOverrides=normalizeItemOverrides(row.itemOverrides,definitions.find(d=>d.id===row.defId),c);if(!Object.keys(row.itemOverrides).length)delete row.itemOverrides}ids.add(row.id);actors.push(row)}
  if(actors.reduce((sum,a)=>sum+(a.ai?.count||0),0)>MAX_AI_ACTORS)return null;
  if(raw.kind==='lobby'&&(definitions.length||actors.some(a=>!['spawn','scene'].includes(a.type))))return null;
- let gis;try{if(raw.gis!==undefined){if(raw.kind==='lobby')return null;gis=normalizeGIS(raw.gis,raw.gis.size)}}catch{return null}const smartMaterials=normalizeSmartLibrary(raw.smartMaterials);let vehiclePresets=[];if(raw.vehiclePresets!==undefined)try{vehiclePresets=normalizeVehiclePresets(raw.vehiclePresets)}catch{return null}return {schema:WORLD_SCHEMA,definitions,actors,...(gis?{gis}:{}),...(vehiclePresets.length?{vehiclePresets}:{}),...(raw.kind!=='lobby'&&raw.areaConfig?{areaConfig:normalizeAreaConfig(raw.areaConfig)}:{}),...(Object.keys(smartMaterials).length?{smartMaterials}:{}),...(raw.kind==='lobby'?{kind:'lobby'}:{}),...(raw.floorEnabled===false?{floorEnabled:false}:{})}
+ let gis,gisRef;try{if(raw.gisRef!==undefined){if(raw.kind==='lobby'||raw.gis!==undefined)return null;gisRef=normalizeGISRef(raw.gisRef)}if(raw.gis!==undefined){if(raw.kind==='lobby')return null;gis=normalizeGIS(raw.gis,raw.gis.size)}}catch{return null}const smartMaterials=normalizeSmartLibrary(raw.smartMaterials);let vehiclePresets=[];if(raw.vehiclePresets!==undefined)try{vehiclePresets=normalizeVehiclePresets(raw.vehiclePresets)}catch{return null}return {schema:WORLD_SCHEMA,definitions,actors,...(gis?{gis}:{}),...(gisRef?{gisRef}:{}),...(vehiclePresets.length?{vehiclePresets}:{}),...(raw.kind!=='lobby'&&raw.areaConfig?{areaConfig:normalizeAreaConfig(raw.areaConfig)}:{}),...(Object.keys(smartMaterials).length?{smartMaterials}:{}),...(raw.kind==='lobby'?{kind:'lobby'}:{}),...(raw.floorEnabled===false?{floorEnabled:false}:{})}
 }
 export function serializeWorldLayout(raw,c={}){
  const d=normalizeWorldLayout(raw,c);if(!d)throw Error('World layout invalid (max 24 item definitions / 64 actors).');
- if(d.gis&&c.arena!==undefined&&d.gis.size!==c.arena)throw Error('GIS capture size differs from arena. Restore arena size or undo capture.');
+ if((d.gis||d.gisRef)&&c.arena!==undefined&&(d.gis||d.gisRef).size!==c.arena)throw Error('GIS capture size differs from arena. Restore arena size or undo capture.');
  if(d.kind!=='lobby'&&!runtimeItemActors(d,c).length)throw Error('World membutuhkan minimal satu Item untuk snapshot multiplayer.');
  if(!d.actors.some(a=>a.type==='spawn'))throw Error('Tambahkan minimal satu Spawn Point.');
  const s=JSON.stringify(d);if(s.length>24000)throw Error('World layout exceeds 24 KB. Kurangi actor/definition.');return s

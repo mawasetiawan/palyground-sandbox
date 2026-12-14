@@ -1,15 +1,15 @@
-import {ENTITY_RUNTIME_TYPES,entityContains,targetMatches,inventoryFor,collectibleCount,goalEligible,goalWinners,entityKey} from './entity-class-policy.mjs?v=0.4.61';
+import {ENTITY_RUNTIME_TYPES,entityContains,targetMatches,inventoryFor,collectibleCount,goalEligible,goalWinners,entityKey,addEntityScore} from './entity-class-policy.mjs?v=0.4.61';
 const memory=new WeakMap(),human=p=>p&&!p.aiSource&&p.actorType!=='npc'&&p.actorType!=='enemy';
 function state(w){let s=memory.get(w);if(!s){s={rows:new Map(),next:0};memory.set(w,s)}return s}
 function local(w,row){const m=state(w).rows;if(!m.has(row.id))m.set(row.id,{actors:new Map(),done:new Set()});return m.get(row.id)}
 function actorState(s,id){let a=s.actors.get(id);if(!a){a={inside:false,started:null,elapsed:0,next:null,ready:false};s.actors.set(id,a)}return a}
 function inside(row,p){return p.hp>0&&!p.possession&&entityContains(row,p)}
-export function entityWantsInteract(w,layout,id,p,now){if(w.phase!=='playing'||!human(p)||p.hp<=0)return false;return (layout?.actors||[]).some(row=>['extraction_area','team_selection_area','collectible'].includes(row.type)&&row.entity.activation==='interact'&&inside(row,p)&&!(row.type==='collectible'&&w.entityState?.[row.id]?.hidden)&&!(row.type==='extraction_area'&&local(w,row).done.has(id)&&!row.entity.repeatable))}
+export function entityWantsInteract(w,layout,id,p,now){if(w.phase!=='playing'||!human(p)||p.hp<=0)return false;return (layout?.actors||[]).some(row=>['extraction_area','team_selection_area','collectible'].includes(row.type)&&row.entity.activation==='interact'&&inside(row,p)&&!(row.type==='collectible'&&w.entityState?.[row.id]?.hidden)&&!(row.type==='extraction_area'&&(!goalEligible(w,id,row.entity)||local(w,row).done.has(id)&&!row.entity.repeatable))&&!(row.type==='team_selection_area'&&(p.teamId===row.entity.teamId||p.teamId&&(!row.entity.switching||row.entity.lockAfterBegin))))}
 function setGoal(p,row,a,now){const until=a.ready?now:now+Math.max(0,row.entity.duration*1000-a.elapsed);const old=p.goalProgress;if(old?.id!==row.id||old.ready!==a.ready||Math.abs(old.until-until)>250)p.goalProgress={id:row.id,name:row.name,until,ready:a.ready}}
 function clearGoal(p,row){if(p.goalProgress?.id===row.id)delete p.goalProgress}
 function complete(w,row,ids,now,teleport){const s=row.entity;
  if(s.onSuccess==='teleport'){if(!teleport(ids,s.destination))return false}
- if(s.reward>0)for(const id of ids)w.players[id].score=(w.players[id].score||0)+s.reward;
+ if(s.reward>0)for(const id of ids)addEntityScore(w,id,s.reward);
  w.lastGoal={id:row.id,name:row.name,winners:ids.slice(),action:s.onSuccess,at:now};
  if(s.onSuccess==='finish'){w.roundOutcome={reason:'extraction',goalId:row.id,goalName:row.name,winners:ids.slice(),at:now};w.phase='finished';w.endAt=now}
  return true
@@ -20,7 +20,7 @@ export function stepEntityClasses(w,layout,c,now,interacts,{damage=()=>false,tel
  const sorted=rows.slice().sort((a,b)=>Number(a.type==='extraction_area')-Number(b.type==='extraction_area'));
  for(const row of sorted){const s=row.entity,m=local(w,row),ready=new Set();
  if(row.type==='collectible'){
-  const key=entityKey(s.collectibleId);if(!key)continue;
+  const key=entityKey(s.collectibleId);if(!key||!entityKey(row.id))continue;
   w.entityState??={};let rs=w.entityState[row.id];
   if(rs?.hidden&&rs.until>0&&now>=rs.until){delete w.entityState[row.id];rs=null}
   if(rs?.hidden)continue;
@@ -36,11 +36,11 @@ export function stepEntityClasses(w,layout,c,now,interacts,{damage=()=>false,tel
  }
  if(!human(p))continue;
  if(row.type==='team_selection_area'){
-  const key=entityKey(s.teamId);if(!key||s.lockAfterBegin||p.teamId===key||p.teamId&&!s.switching||!inZone){a.started=null;continue}
+  const key=entityKey(s.teamId);if(!key||p.teamId===key||p.teamId&&(!s.switching||s.lockAfterBegin)||!inZone){a.started=null;continue}
   if(a.started==null&&(s.activation==='overlap'||interacts.has(id)))a.started=now;
   if(a.started==null||now-a.started<s.duration*1000)continue;
   if(Object.values(w.players).filter(q=>q.teamId===key).length>=Math.round(s.capacity))continue;
-  w.teams??={};w.teams[key]={name:s.teamName,color:/^#[0-9a-f]{6}$/i.test(s.color)?s.color:'#55aaff',friendlyFire:s.friendlyFire,spawnId:s.spawnId};p.teamId=key;a.started=null;continue
+  w.teams??={};w.teams[key]={name:s.teamName,color:/^#[0-9a-f]{6}$/i.test(s.color)?s.color:'#55aaff',friendlyFire:s.friendlyFire,spawnId:s.spawnId,sharedScore:s.sharedScore};p.teamId=key;a.started=null;continue
  }
  if(!goalEligible(w,id,s)||m.done.has(id)&&!s.repeatable){a.started=null;a.elapsed=0;a.ready=false;clearGoal(p,row);continue}
  if(!inZone){if(s.cancelOnExit){a.started=null;a.elapsed=0;a.ready=false;clearGoal(p,row)}else{a.started=null;clearGoal(p,row)}continue}

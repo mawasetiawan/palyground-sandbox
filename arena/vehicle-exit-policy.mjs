@@ -41,4 +41,4 @@ export function settleExitBody(o,seconds,dt){
  }
  return {...out,settled}
 }
-export function exitNeedsSimulation(o){return Math.hypot(o.vx||0,o.vz||0)>.02||Math.abs(o.vy||0)>.02||o.grounded===false||Math.abs(o.bodyPitch||0)>=.0005||Math.abs(o.bodyRoll||0)>=.0005||Math.abs(o.pitchVelocity||0)>=.003||Math.abs(o.rollVelocity||0)>=.003}
+export function exitNeedsSimulation(o){return Math.abs(o.impactYawRate||0)>.02||Math.hypot(o.vx||0,o.vz||0)>.02||Math.abs(o.vy||0)>.02||o.grounded===false||Math.abs(o.bodyPitch||0)>=.0005||Math.abs(o.bodyRoll||0)>=.0005||Math.abs(o.pitchVelocity||0)>=.003||Math.abs(o.rollVelocity||0)>=.003}

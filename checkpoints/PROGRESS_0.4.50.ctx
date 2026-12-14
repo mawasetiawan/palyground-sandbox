@@ -3,3 +3,6 @@ Base 9fcf7101b58199f1d65acd226ebb8f1a6cb777f3. GIS boundary auto-enabled on exis
 
 ## r2 refinements
 Conservative frustum-aware GIS fog and camera horizontal safety clamp; auto padding includes 150 m fog allowance plus max zoom/vehicle zoom. Client prediction disabled on enabled boundaries to avoid mismatch with old square predictor. Preserve legacy square spawn/item behavior when feature disabled; allow existing fitted chassis to move inward if initially outside rounded boundary. Boundary group collapsible, canceled slider drag restores preview. Invalid loading anchor no longer permits negative legacy coordinates; clicking active anchor preserves offsets. Added native test fixture (not run in browser/native environment). 31 initial transformed geometry/pose/wiring checks passed, r2 transformed regression fixture passed 37 assertions (rounded projection, camera clearance, legacy mode, all anchor alignments and pose validation). Native browser/full multiplayer tests not run.
+
+## Release ACC — 2026-12-14
+User approved candidate r2. PR #33 merged successfully at 4425c4e0551f9dca9405bf504594e8e9b45f0613; candidate included in main, no merge conflict. Browser, multiplayer collision, camera coverage, responsive layout and GitHub Pages deployment remain unverified. Client prediction temporarily disabled for enabled boundary.

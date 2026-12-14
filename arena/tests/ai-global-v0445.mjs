@@ -1,0 +1,4 @@
+import assert from 'node:assert/strict';
+import {normalizeGlobalAI,effectiveAIProfile,globalDriverChance} from '../ai-global-policy.mjs';
+import {selectDriverIntents} from '../route-traffic-policy.mjs';
+const p={pushForce:1,pushEnabled:false,vehicleDrive:false,routeLane:'road:0',routeChance:1,routeJoinRadius:8};const d=normalizeGlobalAI('{}');assert.deepEqual(effectiveAIProfile(p,d),p);const g=normalizeGlobalAI({push:{override:true,pushForce:6},navigation:{override:true,routeChance:0},vehicle:{override:true,vehicleChance:.7}}),a=effectiveAIProfile(p,g);assert.equal(a.pushForce,6);assert.equal(a.routeChance,1);assert.equal(p.pushForce,1);assert.equal(a.vehicleDrive,true);assert.deepEqual(normalizeGlobalAI(JSON.stringify(g)),g);const entries=Array.from({length:30},(_,i)=>({id:'p'+i,profile:a}));assert.equal([...selectDriverIntents(entries,1,globalDriverChance(g)).values()].filter(Boolean).length,21);

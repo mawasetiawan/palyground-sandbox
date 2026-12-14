@@ -26,21 +26,21 @@ export function tutorialStep(s,f){if(s.status!=='active'||!f.active||!f.p||f.p.h
  // If a new arena/death/exit interrupts a vehicle lesson, require re-entry without discarding completed lessons.
  const needsVehicle=vehicleLessons.has(lesson.id)&&!driving,exiting=lesson.id==='exit'&&s.armed;
  if(needsVehicle&&!exiting){s.notice='Masuk kendaraan lagi untuk melanjutkan latihan ini.';resetEvidence(s);s.notice='Masuk kendaraan lagi untuk melanjutkan latihan ini.';return s}
- const snap={x:p.x,z:p.z,y:p.y,teleport:p.teleportSeq||0,grounded:p.grounded,walk:!!f.input.walk,jump:p.jump||0,yaw:f.yaw,vehicleId:driving?p.possession.itemId:null,vx:o?.x,vz:o?.z,gear:o?.gear,auto:o?.gearAuto,speed:Math.hypot(o?.vx||0,o?.vz||0),assist:!!o?.assistActive};
+ const snap={x:p.x,z:p.z,y:p.y,teleport:p.teleportSeq||0,grounded:p.grounded,walk:!!f.input.walk,jump:p.jumpSeq||0,yaw:f.yaw,vehicleId:driving?p.possession.itemId:null,vx:o?.x,vz:o?.z,gear:o?.gear,auto:o?.gearAuto,speed:Math.hypot(o?.vx||0,o?.vz||0),assist:!!o?.assistActive};
  if(!s.baseline){s.baseline=snap;s.previous=snap;s.lastTick=f.tick;if(lesson.id==='exit'&&driving)s.armed=true}
  const prev=s.previous,fresh=f.tick!==s.lastTick,delta=fresh?Math.max(0,Math.min(.25,Number(f.dt)||0)):0,travel=fresh&&snap.teleport===prev.teleport?Math.hypot(snap.x-prev.x,snap.z-prev.z):0,carTravel=fresh&&snap.vehicleId&&snap.vehicleId===prev.vehicleId?Math.hypot(snap.vx-prev.vx,snap.vz-prev.vz):0;
- if(fresh&&snap.teleport!==prev.teleport){s.baseline=snap;s.progress=0;s.flag=false;s.armed=lesson.id==='exit'&&driving}
+ if(fresh&&snap.teleport!==prev.teleport&&lesson.id!=='exit'){s.baseline=snap;s.progress=0;s.flag=false;s.armed=false}
  s.notice='';
  switch(lesson.id){
  case 'move':if(!p.possession&&travel<2&&Math.hypot(p.motionVX||0,p.motionVZ||0)>.12)s.progress+=travel;break;
  case 'camera':if(Number.isFinite(f.yaw)&&Number.isFinite(prev.yaw))s.progress+=Math.min(.2,angleDiff(prev.yaw,f.yaw));break;
  case 'walk':if(snap.walk!==s.baseline.walk)s.flag=true;if(s.flag&&!p.possession&&travel<2&&Math.hypot(p.motionVX||0,p.motionVZ||0)>.12)s.progress+=travel;break;
- case 'jump':if(!p.possession&&snap.jump!==s.baseline.jump)s.flag=true;if(s.flag&&p.grounded===false&&(p.vy||0)>.1)s.progress=1;break;
+ case 'jump':if(!p.possession&&snap.jump!==s.baseline.jump)s.flag=true;if(s.flag)s.progress=1;break;
  case 'enter':if(driving)s.progress=1;else if(p.possession?.phase)s.notice='Sedang mencari jalur / masuk kursi…';else if(f.hasVehicle===false)s.notice='Belum ada mobil kosong di arena. Kamu dapat melewati latihan ini.';break;
  case 'drive':if(carTravel<4&&snap.speed>.15)s.progress+=carTravel;break;
- case 'brake':if(snap.speed>.8)s.armed=true;if(s.armed&&f.input.vehicleBrake)s.flag=true;if(s.flag&&snap.speed<.35)s.progress=1;else if(!s.armed)s.notice='Majukan mobil sedikit sebelum mengerem.';break;
+ case 'brake':if(snap.speed>.8)s.armed=true;if(s.armed&&(f.input.vehicleBrake||o?.vehicleState==='braking'))s.flag=true;if(s.flag&&snap.speed<.35)s.progress=1;else if(!s.armed)s.notice='Majukan mobil sedikit sebelum mengerem.';break;
  case 'gear':if(snap.gear!==s.baseline.gear||snap.auto!==s.baseline.auto)s.progress=1;break;
- case 'assist':if(f.assistEnabled===false)s.notice='Drive Assist dimatikan pada kendaraan ini. Pilih kendaraan lain atau lewati.';else if(f.input.driveAssist&&snap.assist&&snap.speed>.15)s.progress+=delta;else if(f.input.driveAssist&&!snap.assist)s.notice='Mencari rute jalan… arahkan mobil lebih dekat ke jalan.';break;
+ case 'assist':if(f.assistEnabled===false)s.notice='Drive Assist dimatikan pada kendaraan ini. Pilih kendaraan lain atau lewati.';else if((f.input.driveAssist||o?.assistHeld)&&snap.assist&&snap.speed>.15)s.progress+=delta;else if(f.input.driveAssist&&!snap.assist)s.notice='Mencari rute jalan… arahkan mobil lebih dekat ke jalan.';break;
  case 'exit':if(driving)s.armed=true;if(s.armed&&!p.possession&&p.hp>0)s.progress=1;break;
  }
  if(fresh){s.lastTick=f.tick;s.previous=snap}else if(lesson.id==='camera')s.previous={...prev,yaw:snap.yaw};

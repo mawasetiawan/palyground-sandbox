@@ -1,3 +1,5 @@
+import {vehicleTerrainFloor} from './vehicle-terrain-pose.mjs?v=0.4.22';
+import {scaledVehiclePossession} from './possession-config.mjs?v=0.3.92';
 import {bindGISTerrain,terrainSupport,gradedTerrain} from './gis-surface-policy.mjs?v=0.4.20';
 import {loadGIS} from './world-gis-store.mjs?v=0.4.17';
 import {terrainTriangles,heightAt} from './world-gis.mjs?v=0.4.16';
@@ -13,7 +15,7 @@ import {bindWorldCollider} from './mesh-collision.mjs?v=0.3.20';
 import * as THREE from 'three';
 import {loadGLB} from './avatar.mjs?v=0.3.56';
 import {actorTransform} from './item-attachment.mjs?v=0.3.19';
-import {normalizeWorldLayout,effectiveItemDefinition,runtimeItemActors} from './world-config.mjs?v=0.3.56';
+import {normalizeWorldLayout,effectiveItemDefinition,runtimeItemActors,itemActor,itemDefinition} from './world-config.mjs?v=0.3.56';
 import {createMeshCollider,createTerrainCollider,MAX_ASSET_TRIANGLES,MAX_WORLD_TRIANGLES,capsuleOverlap} from './mesh-collision.mjs?v=0.3.20';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const loader=new GLTFLoader();
@@ -58,7 +60,7 @@ export function fitConstraintActor(root,row,d){const type=constraintProxy(d),pc=
  let deforming=false;root?.traverse(n=>{if(n.isSkinnedMesh||n.morphTargetInfluences?.length)deforming=true});if(root&&(!deforming||pc.preset==='vehicle'))return fitWorldItem(deforming?cloneRig(root):root,row,{...d,itemCollision:type},pc.preset==='vehicle');
  const r=pc.radius,h=pc.height,points=[],scale=pc.preset==='vehicle'?row.scale||[1,1,1]:[1,1,1];for(const x of [-r,r])for(const y of [0,h])for(const z of [-r,r])points.push([x*scale[0],y*scale[1],z*scale[2]]);const shape=fitItemCollision(type,points),rotation=new THREE.Group(),v=new THREE.Vector3();actorTransform(rotation,{...row,position:[0,0,0],scale:[1,1,1]});return rotateItemCollision(shape,p=>v.fromArray(p).applyMatrix4(rotation.matrix).toArray())}
 export function constraintWire(shape){return shape.type==='exact'?exactWire(shape):proxyWire(shape)}
-export function bindPreparedCollision(world,prepared){if(prepared){bindWorldCollider(world,prepared.collider,prepared.actors);bindItemCollisions(world,prepared.itemShapes);bindConstraintCollisions(world,prepared.constraintShapes);bindGISTerrain(world,prepared.gis)}return world}
+export function bindPreparedCollision(world,prepared){if(prepared){bindWorldCollider(world,prepared.collider,prepared.actors);bindItemCollisions(world,prepared.itemShapes);bindConstraintCollisions(world,prepared.constraintShapes);bindGISTerrain(world,prepared.gis);if(prepared.gis&&world.phase==='loading'){let c={};try{c=JSON.parse(world.mapRules||'{}')}catch{}for(const [id,o] of Object.entries(world.items||{})){if(!o.trafficRoute||o.state!=='ground')continue;const row=itemActor(world,o.actorId),d=itemDefinition(world,o,c).possession;if(!row||d?.preset!=='vehicle')continue;const shape=prepared.constraintShapes?.get(id)?.shape,scaled=scaledVehiclePossession(d,row),y=vehicleTerrainFloor(prepared.gis,o,shape,scaled);if(Number.isFinite(y)){o.y=y+.02;o.vy=0;o.grounded=true}}}}return world}
 export async function prepareWorldCollision(cfg){
  await refreshLibrary();const revision=repositoryInventoryRevision();
  const layout=normalizeWorldLayout(cfg.worldLayout,cfg),rows=(layout?.actors||[]).filter(a=>a.type==='scene'&&a.collision==='mesh');

@@ -34,3 +34,13 @@ export function distributedSpawnPoints(lanes,closed,settings,minSpacing=0){const
  return out.sort((a,b)=>a.order-b.order).map(({order,...p})=>p)
 }
 export function chooseTrafficLane(routes,p,profile,routeId='',laneId=''){let best=null;for(const r of routes){if(profile.routeId&&profile.routeId!==r.id||routeId&&routeId!==r.id||laneId&&laneId!==r.lane)continue;const hit=projectTrack(r.track,p);if(!hit||hit.error>(profile.routeJoinRadius??8))continue;const angle=Number.isFinite(p.angle)?Math.abs(Math.atan2(Math.sin(hit.angle-p.angle),Math.cos(hit.angle-p.angle))):0,score=hit.error+angle*.4;if(!best||score<best.score)best={...r,hit,score}}return best}
+
+ // Bounded deterministic alternate positions per requested spawn, not additional actors.
+export function trafficSpawnCandidates(lanes,closed,settings,minSpacing=0){
+ const primary=distributedSpawnPoints(lanes,closed,settings,minSpacing),tracks=new Map(lanes.map(l=>[l.id,routeTrack(l.points,closed)])),out=[];
+ for(const p of primary){const track=tracks.get(p.lane);if(!track?.length)continue;const distances=new Set([p.distance]),candidates=[p],stride=Math.max(.5,Math.min(Math.max(settings.spacing||0,minSpacing),track.length/4));
+  for(let i=1;i<=4;i++)for(const sign of [1,-1]){const raw=p.distance+sign*i*stride,d=track.closed?((raw%track.length)+track.length)%track.length:Math.max(0,Math.min(track.length,raw));if([...distances].some(v=>Math.abs(v-d)<1e-5))continue;distances.add(d);const q=pointAt(track,d);if(q)candidates.push({...q,lane:p.lane})}
+  out.push(candidates)
+ }
+ return out
+}

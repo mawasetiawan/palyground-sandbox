@@ -1016,3 +1016,45 @@ dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
 #rb3-panel[data-type=dev] .rb3-advanced-transform{min-width:0;max-width:100%;margin:3px 0;padding:5px;overflow-wrap:anywhere}
 #rb3-panel[data-type=dev] .rb3-vehicle-size>.rb3-status{font-size:10px;margin:0 0 4px;white-space:normal;overflow-wrap:anywhere}
 @container(min-width:310px){#rb3-panel[data-type=dev] .rb3-transform-vector{grid-template-columns:minmax(60px,.8fr) minmax(140px,1.2fr);align-items:center}}
+
+
+/* v0.4.48: compact GIS inspector and traffic source lists. Scoped to GIS + shared pool. */
+#rb3-panel[data-type=dev] .rb3-gis-compact{display:flex;flex-direction:column;gap:2px;min-width:0}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-property-group{padding:0 0 2px;margin:2px 0;border-top:1px solid var(--ed-line)}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-property-group>summary{padding:4px 2px;min-height:23px;box-sizing:border-box}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-dev-field{padding:2px 1px;min-width:0;gap:3px!important}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-dev-field-head{gap:4px}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-dev-field .rb3-dev-number{width:58px!important;max-width:58px;min-height:22px!important;padding:2px 3px!important}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-dev-field select{min-height:23px;padding:2px 4px}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-status{font-size:10px;line-height:1.35;margin:3px 1px;overflow-wrap:anywhere}
+#rb3-panel[data-type=dev] .rb3-gis-summary{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:4px 0;min-width:0}
+#rb3-panel[data-type=dev] .rb3-gis-summary strong{font-size:11px;white-space:nowrap}
+#rb3-panel[data-type=dev] .rb3-gis-summary small{font-size:10px;color:var(--ed-muted);text-align:right}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-gis-layer-stack{gap:1px;padding:2px;border-radius:4px}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-gis-layer-pick{padding:3px 4px!important;min-height:25px!important;gap:5px}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-gis-layer-swatch{width:14px;height:14px;flex-basis:14px;border-radius:3px}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-gis-layer-label{flex:1;flex-direction:row;justify-content:space-between;align-items:center;gap:4px}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-gis-layer-label strong{font-size:11px}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-gis-layer-label small{font-size:9px;flex-shrink:0}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-gis-layer-arrow{min-height:23px!important;flex-basis:22px;width:22px}
+#rb3-panel[data-type=dev] .rb3-gis-compact .rb3-gis-layer-detail{margin-top:4px;padding-top:3px}
+#rb3-panel[data-type=dev] .rb3-gis-detail-title{font-size:11px;font-weight:650;color:var(--ed-text);padding:3px 2px}
+#rb3-panel[data-type=dev] .rb3-traffic-pool{min-width:0;max-width:100%;display:flex;flex-direction:column;gap:3px;padding:3px 0;margin:3px 0}
+#rb3-panel[data-type=dev] .rb3-pool-heading{display:flex;align-items:center;gap:5px;min-width:0;font-size:11px}
+#rb3-panel[data-type=dev] .rb3-pool-heading strong{flex:1;min-width:0}
+#rb3-panel[data-type=dev] .rb3-pool-heading small,#rb3-panel[data-type=dev] .rb3-pool-empty{font-size:10px;color:var(--ed-muted)}
+#rb3-panel[data-type=dev] .rb3-pool-heading button,#rb3-panel[data-type=dev] .rb3-pool-row button,#rb3-panel[data-type=dev] .rb3-pool-picker-row button{min-height:22px!important;min-width:0!important;padding:2px 5px!important;font-size:11px;line-height:1.1}
+#rb3-panel[data-type=dev] .rb3-pool-list{display:flex;flex-direction:column;max-height:220px;overflow:auto;min-width:0;border:1px solid var(--ed-line);border-radius:4px}
+#rb3-panel[data-type=dev] :is(.rb3-pool-row,.rb3-pool-columns){display:grid;grid-template-columns:minmax(0,1fr) 43px 35px 22px;gap:3px;align-items:center;min-width:0;padding:2px 3px}
+#rb3-panel[data-type=dev] .rb3-pool-columns{font-size:9px;color:var(--ed-muted);background:#ffffff08;position:sticky;top:0;z-index:1}
+#rb3-panel[data-type=dev] .rb3-pool-columns span:nth-child(n+2){text-align:center}
+#rb3-panel[data-type=dev] .rb3-pool-row{min-height:26px;box-sizing:border-box;border-top:1px solid #ffffff0d}
+#rb3-panel[data-type=dev] .rb3-pool-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;min-width:0}
+#rb3-panel[data-type=dev] .rb3-pool-name[data-missing=true]{color:#ffb1a2}
+#rb3-panel[data-type=dev] .rb3-pool-weight{width:100%!important;min-width:0!important;max-width:100%;box-sizing:border-box;min-height:22px!important;height:22px;padding:1px 2px!important;font-size:10px;text-align:right;font-variant-numeric:tabular-nums}
+#rb3-panel[data-type=dev] .rb3-pool-share{text-align:right;font-size:10px;color:var(--ed-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+#rb3-panel[data-type=dev] .rb3-pool-empty{padding:3px 4px}
+#rb3-panel[data-type=dev] .rb3-pool-picker{display:flex;flex-direction:column;gap:3px;min-width:0}
+#rb3-panel[data-type=dev] .rb3-pool-picker[hidden]{display:none!important}
+#rb3-panel[data-type=dev] .rb3-pool-picker-row{display:grid;grid-template-columns:minmax(0,1fr) 25px;gap:3px}
+#rb3-panel[data-type=dev] .rb3-pool-picker :is(select,input){min-width:0;width:100%;max-width:100%;box-sizing:border-box;min-height:23px!important;padding:2px 4px!important;font-size:11px}

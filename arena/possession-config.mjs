@@ -1,3 +1,4 @@
+import {normalizeActorClipProfiles} from './player-rig-policy.mjs?v=0.4.19';
 // Data-driven class compatibility: preserve existing serialized type/kind.
 import {gearTarget} from './vehicle-gears.mjs?v=0.4.14';
 import {normalizeActorHit} from './vehicle-pawn-hit.mjs?v=0.4.04';
@@ -22,7 +23,7 @@ export function normalizePossession(raw={}){
  const v=raw||{},preset=v.preset==='mounted'?'mounted':'vehicle',defaults={approach:[-1.4,0,0],seat:[0,.65,0],exit:[-1.4,0,0]},out={preset,approach:vector(v.approach,defaults.approach),seat:vector(v.seat,defaults.seat),exit:vector(v.exit,defaults.exit)};
  for(const [k,[d,a,b]] of Object.entries(COMMON_FIELDS))out[k]=num(v[k],d,a,b);
  for(const [key,fields] of [['vehicle',VEHICLE_FIELDS],['mounted',MOUNT_FIELDS]]){const src=v[key]||{},vals={};for(const [k,[d,a,b]] of Object.entries(fields))vals[k]=num(src[k],d,a,b);out[key]=vals}
- const slots={};for(const phase of POSSESSION_PHASES){const s=v.animations?.[phase];slots[phase]=typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)?s:preset+'_'+phase}out.animations=slots;
+ const slots={};for(const phase of POSSESSION_PHASES){const s=v.animations?.[phase];slots[phase]=typeof s==='string'&&/^[a-z][a-z0-9_]{0,47}$/.test(s)?s:preset+'_'+phase}out.animations=slots;const profiles=normalizeActorClipProfiles(v.actorClipProfiles);if(profiles.length)out.actorClipProfiles=profiles;
  out.wheels={};for(const [id,role] of Object.entries(v.wheels||{}).slice(0,64))if(/^[\d.]+:[\da-f]+$/.test(id)&&WHEEL_ROLES.includes(role))out.wheels[id]=role;
  for(const [k,[def,lo,hi]] of Object.entries(VEHICLE_DYNAMICS_FIELDS))out.vehicle[k]=num(v.vehicle?.[k],def,lo,hi);out.vehicle.dynamics=v.vehicle?.dynamics!==false;if(v.vehicle?.actorHit&&typeof v.vehicle.actorHit==='object')out.vehicle.actorHit=normalizeActorHit(v.vehicle.actorHit);
  if(['directional','classic'].includes(v.vehicle?.controlMode))out.vehicle.controlMode=v.vehicle.controlMode;if(['legacy','box','circle','convex','exact'].includes(v.proxy))out.proxy=v.proxy;out.spinSign=v.spinSign===-1?-1:1;if(v.boneRig)out.boneRig=normalizeBoneRig(v.boneRig);if(Array.isArray(v.vehicleFX))out.vehicleFX=normalizeVehicleFX(v.vehicleFX);if(v.vehicleClips)out.vehicleClips=normalizeVehicleClips(v.vehicleClips);out.mountClips={idle:typeof v.mountClips?.idle==='string'?v.mountClips.idle.slice(0,120):'',move:typeof v.mountClips?.move==='string'?v.mountClips.move.slice(0,120):''};return out

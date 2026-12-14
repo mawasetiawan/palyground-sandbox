@@ -1,3 +1,4 @@
+import {playerRigKey,resolveActorPossession} from './player-rig-policy.mjs?v=0.4.19';
 import {updateGears,resetGears,gearTarget,gearLimit} from './vehicle-gears.mjs?v=0.4.14';
 import {trafficDriverAllowed,coordinateTraffic} from './route-traffic-policy.mjs?v=0.4.11';
 import {findApproachPath} from './approach-navigation.mjs?v=0.4.10';
@@ -106,8 +107,8 @@ export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh)
  pose(p,point('seat'));p.angle=(o.angle||0)+d.facing*Math.PI/180;p.grounded=true;p.inputX=Number(inp.x)||0;p.inputZ=Number(inp.z)||0;p.walking=inp.walk===true;p.action='possess_active';return true
 }
 export function possessionAnimation(p,w,c,clips){
- const s=p.possession,o=w.items[s?.itemId];if(!s||!o||s.phase==='approach'||p.hp<=0||s.forcedExit&&p.action==='hit_reaction')return null;const d=itemDefinition(w,o,c).possession,phase=s.phase==='active'?(Math.max(Math.abs(o.driveSpeed||0),Math.hypot(o.vx||0,o.vz||0))>.12?'move':'idle'):s.phase,slot=d.animations[phase],name=clips['RB_slot_'+slot]?'RB_slot_'+slot:clips.RB_slot_idle?'RB_slot_idle':null;
- return name?{state:'possess_'+phase,name,serial:p.actionSerial,hasClip:name==='RB_slot_'+slot,playbackSlot:name==='RB_slot_'+slot?slot:'idle',constraintMode:name==='RB_slot_'+slot&&['enter','exit'].includes(phase)?'hold':'loop',overlay:null,clear:true}:null
+ const s=p.possession,o=w.items[s?.itemId];if(!s||!o||s.phase==='approach'||p.hp<=0||s.forcedExit&&p.action==='hit_reaction')return null;const d=itemDefinition(w,o,c).possession,phase=s.phase==='active'?(Math.max(Math.abs(o.driveSpeed||0),Math.hypot(o.vx||0,o.vz||0))>.12?'move':'idle'):s.phase,actorVisual=p.actorType==='npc'||p.actorType==='enemy'||!!p.aiSource,{name,slot,hasClip}=resolveActorPossession(d,playerRigKey(c,actorVisual),phase,clips);
+ return name?{state:'possess_'+phase,name,serial:p.actionSerial,hasClip,playbackSlot:slot,constraintMode:hasClip&&['enter','exit'].includes(phase)?'hold':'loop',overlay:null,clear:true}:null
 }
 
 // Same authoritative chassis dynamics for occupied and autonomous vehicles.

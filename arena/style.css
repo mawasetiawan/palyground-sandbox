@@ -970,3 +970,12 @@ dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
 .rb3-rack-actions{display:flex;justify-content:center;gap:3px}
 .rb3-rack-actions button{padding:2px 7px;min-width:24px;font-size:12px}
 @media(max-width:680px){.rb3-preview-workspace{grid-template-columns:1fr;gap:8px}.rb3-asset-inspector .rb3-asset-preview-stage{height:clamp(170px,39dvh,320px)}.rb3-preview-side{max-height:none}.rb3-preview-type{display:none}}
+
+/* 0.4.19: separate actor/object animation mixers, keep property 42:58 fields */
+.rb3-possession-animation-tabs{display:flex;gap:5px;padding:4px 0 8px;border-bottom:1px solid #ffffff20}
+.rb3-possession-animation-tabs .rb3-button{flex:1;min-width:0}
+.rb3-possession-animation-tabs [aria-pressed=true]{color:#ffe0a0;border-color:#d9ad55;background:#b58c3028}
+.rb3-possession-animation-pane{padding-top:9px;min-width:0}
+.rb3-possession-animation-pane[hidden]{display:none!important}
+.rb3-possession-animation-pane h4{margin:0 0 5px}
+.rb3-possession-animation-pane .rb3-status{overflow-wrap:anywhere;margin:4px 0 8px}

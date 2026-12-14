@@ -60,7 +60,7 @@ export function createGrassSurface(color='#788b63',enabled=true){const material=
  diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.78,.86,.75),vec3(1.18,1.12,.88),rbN)*mix(.95,1.05,rbFine),rbGrassEnabled);
  `)};material.customProgramCacheKey=()=> 'rb-gis-grass-surface-v5';return material}
 export function setGrassSurface(material,color,enabled){material.color.set(color);material.userData.grassEnabled.value=enabled?1:0}
-const blade=new Float32Array([-.5,0,.5,0,-.5,.36,.5,.36,-.5,.72,.5,.72,-.5,1,.5,1]),indices=[0,1,2,1,3,2,2,3,4,3,5,4,4,5,6,5,7,6];
+const blade=new Float32Array([-.5,0,.5,0,-.5,.3,.5,.3,-.5,.6,.5,.6,-.5,.85,.5,.85,-.5,1,.5,1]),indices=[0,1,2,1,3,2,2,3,4,3,5,4,4,5,6,5,7,6,6,7,8,7,9,8];
 export function createGrassLayer(parent){
  const group=new THREE.Group();group.name='GIS Grass V5';parent.add(group);
  let g=null,s=grassSettings(),mask=()=>true,material=null,key='',wanted=[],next=0,live=new Map(),total=0,empty=new Set();
@@ -68,8 +68,8 @@ export function createGrassLayer(parent){
  function drop(id){const e=live.get(id);if(!e)return;total-=e.count;e.mesh.removeFromParent();e.mesh.geometry.dispose();live.delete(id)}
  function clear(){for(const id of live.keys())drop(id);empty.clear();wanted=[];material?.dispose();material=null;g=null;key='';next=0}
  function sync(terrain,raw,{roads=[],buildings=[],actors=[],junctions=[],overrides={},signature=''}={}){const opt=grassSettings(raw),k=JSON.stringify([opt,signature]);if(g===terrain&&key===k)return;clear();g=terrain;s=opt;key=k;if(!g||!s.enabled||!s.density)return;material=createGrassMaterial(s);mask=grassMask(roads,buildings,actors,junctions,s,overrides)}
- function build(tile,capacity){const heights=(x,z)=>heightAt(g,x,z),slope=Math.tan(s.maxSlope*Math.PI/180),half=g.size/2,clamp=v=>Math.max(-half,Math.min(half,v));const allow=(x,z)=>{if(!mask(x,z))return false;const dx=heights(clamp(x+.2),z)-heights(clamp(x-.2),z),dz=heights(x,clamp(z+.2))-heights(x,clamp(z-.2));return Math.hypot(dx,dz)<=slope*.4};const data=grassAnchors(tile,{...s,tileCap:Math.min(s.tileCap,capacity)},heights,allow);if(!data.length){empty.add(tile.id);return}
- const geo=new THREE.InstancedBufferGeometry();geo.setAttribute('blade',new THREE.BufferAttribute(blade,2));geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(24),3));geo.setAttribute('anchor',new THREE.InstancedBufferAttribute(new Float32Array(data),4));geo.setIndex(indices);geo.instanceCount=data.length/4;
+ function build(tile,capacity){const heights=(x,z)=>heightAt(g,x,z),slope=Math.tan(s.maxSlope*Math.PI/180),half=g.size/2,clamp=v=>Math.max(-half,Math.min(half,v));const allow=(x,z)=>{if(!mask(x,z))return false;const dx=heights(clamp(x+.2),z)-heights(clamp(x-.2),z),dz=heights(x,clamp(z+.2))-heights(x,clamp(z-.2));return Math.hypot(dx,dz)<=slope*.4};const data=grassAnchors(tile,s,heights,allow).slice(0,capacity*4);if(!data.length){empty.add(tile.id);return}
+ const geo=new THREE.InstancedBufferGeometry();geo.setAttribute('blade',new THREE.BufferAttribute(blade,2));geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(30),3));geo.setAttribute('anchor',new THREE.InstancedBufferAttribute(new Float32Array(data),4));geo.setIndex(indices);geo.instanceCount=data.length/4;
  let low=Infinity,high=-Infinity;for(let i=1;i<data.length;i+=4){low=Math.min(low,data[i]);high=Math.max(high,data[i])}const pad=1+s.height*2*(1+s.lean+s.wind);
  geo.boundingBox=new THREE.Box3(new THREE.Vector3(-pad,low-pad,-pad),new THREE.Vector3(GRASS_TILE+pad,high+pad,GRASS_TILE+pad));geo.boundingSphere=geo.boundingBox.getBoundingSphere(new THREE.Sphere());
  const mesh=new THREE.Mesh(geo,material);mesh.position.set(tile.x,0,tile.z);mesh.castShadow=mesh.receiveShadow=false;group.add(mesh);live.set(tile.id,{mesh,count:geo.instanceCount});total+=geo.instanceCount;

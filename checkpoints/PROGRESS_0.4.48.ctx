@@ -3,3 +3,6 @@ Base 23c67da4aca2e250032eba450337ddbea44922ba (main after 0.4.47 ACC). Presentat
 
 ## r2 — inline numeric sliders
 Vehicle pool adds 0–100 slider in same row as name, exact weight, share and remove; all valid relative shares update during drag. Save only on change, not input. GIS numeric fields with existing slider eligibility restore sliders inline with label and numeric value; unrelated actor fields retain existing layout. Read-only controls stay disabled. User approved merge of 0.4.48 including r2. Transformed syntax passed; browser visual test not yet performed.
+
+## Release ACC — 2026-12-14
+14 additional mocked-DOM/static assertions passed for r2 slider initialization, input sync, live shares, commit on release, zero weight, read-only behavior, GIS inline placement, non-GIS layout preservation and cache aliases. PR #31 merged successfully at 60f1e3e0f9dad43696b565d3ce52ad1a2cd13471. Candidate included in main; no merge conflict. Live browser layout and Pages deployment not verified.

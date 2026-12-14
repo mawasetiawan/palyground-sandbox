@@ -36,7 +36,7 @@ export function chunkPlan(dataset,options,overrides={},seamless=false){
  if(!seamless&&(x<div-1&&points.every(p=>Math.abs(p[0]-c.maxX)<.011)||z<div-1&&points.every(p=>Math.abs(p[2]-c.maxZ)<.011)))continue;
  c.roads.push({...r,id:r.id+'_c'+c.id+'_'+part++,points,...(seamless?{markDistanceOffset:station(points[0])}:{})})}
  }}
- for(const q of prepared?.attributes.crosswalks||[]){const c=out[coord(q.z)*div+coord(q.x)];(c.crosswalks??=[]).push(q)}
+ for(const q of prepared?.attributes.crosswalks||[]){const c=out[coord(q.z)*div+coord(q.x)];(c.crosswalks??=[]).push(q);const e=q.reach+2;for(let z=coord(q.z-e);z<=coord(q.z+e);z++)for(let x=coord(q.x-e);x<=coord(q.x+e);x++)(out[z*div+x].crosswalkClips??=[]).push(q)}
  for(const b of g.buildings){const x=b.points.reduce((s,p)=>s+p[0],0)/b.points.length,z=b.points.reduce((s,p)=>s+p[1],0)/b.points.length,c=out[coord(z)*div+coord(x)];c.buildings.push(b)}
  for(const j of nodes){const [x,,z]=j.position,e=seamless?junctionExtent(j,junctionRadius(j,overrides,1.5)):0;for(let iz=coord(z-e);iz<=coord(z+e);iz++)for(let ix=coord(x-e);ix<=coord(x+e);ix++){const c=out[iz*div+ix];(c.junctions??=[]).push(j)}}
  for(const c of out){c.bounds=[c.minX,c.minZ,c.maxX,c.maxZ];for(const b of c.buildings)for(const [x,z] of b.points){c.bounds[0]=Math.min(c.bounds[0],x);c.bounds[1]=Math.min(c.bounds[1],z);c.bounds[2]=Math.max(c.bounds[2],x);c.bounds[3]=Math.max(c.bounds[3],z)}for(const j of c.junctions||[]){const e=junctionExtent(j,junctionRadius(j,overrides,1.5)),[x,,z]=j.position;c.bounds[0]=Math.min(c.bounds[0],x-e);c.bounds[1]=Math.min(c.bounds[1],z-e);c.bounds[2]=Math.max(c.bounds[2],x+e);c.bounds[3]=Math.max(c.bounds[3],z+e)}}

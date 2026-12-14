@@ -1,5 +1,5 @@
 // GIS-derived coordinates. Build once per dataset/settings; gameplay only selects points.
-import {gisRouteRow,gisRoadProfile,gradedTerrain} from './gis-surface-policy.mjs?v=0.4.61';
+import {gisRouteRow,gisRoadProfile,gradedTerrain,gisSettings} from './gis-surface-policy.mjs?v=0.4.61';
 import {detectJunctions} from './road-junctions.mjs?v=0.4.21';
 import {trafficPaths} from './route-traffic-policy.mjs?v=0.4.07';
 import {heightAt} from './world-gis.mjs?v=0.4.16';
@@ -35,7 +35,7 @@ export function buildGISAttributes(rows,nodes,terrain=null){
  }
  return {byRoad,crosswalks,roadHits,crossNear:p=>crossIndex.near(p,25)};
 }
-export function preparedGISRoads(dataset,settings){if(!dataset)return null;const key=JSON.stringify(settings||{}),old=cache.get(dataset);if(old?.key===key)return old;const source=dataset.roads||[],nodes=source.length?detectJunctions(source.map(r=>({...r,road:gisRoadProfile(r.road,settings)})),{terrain:true}):[],fixed=new Set(nodes.map(n=>Math.round(n.position[0]*10)+','+Math.round(n.position[2]*10))),g=gradedTerrain(dataset.gis,source,settings),rows=source.map(r=>{const row=gisRouteRow(r,dataset.gis,settings,fixed);return {...row,gisTerrain:g,points:row.points.map(([x,y,z])=>[x,heightAt(g,x,z),z])}}),attributes=buildGISAttributes(rows,nodes,g);for(const row of rows)row.spawnAttributes=attributes.byRoad.get(row.id);const result={key,rows,g,nodes,attributes};cache.set(dataset,result);return result}
+export function preparedGISRoads(dataset,settings){if(!dataset)return null;settings=gisSettings(settings);const key=JSON.stringify(settings),old=cache.get(dataset);if(old?.key===key)return old;const source=dataset.roads||[],nodes=source.length?detectJunctions(source.map(r=>({...r,road:gisRoadProfile(r.road,settings)})),{terrain:true}):[],fixed=new Set(nodes.map(n=>Math.round(n.position[0]*10)+','+Math.round(n.position[2]*10))),g=gradedTerrain(dataset.gis,source,settings),rows=source.map(r=>{const row=gisRouteRow(r,dataset.gis,settings,fixed);return {...row,gisTerrain:g,points:row.points.map(([x,y,z])=>[x,heightAt(g,x,z),z])}}),attributes=buildGISAttributes(rows,nodes,g);for(const row of rows)row.spawnAttributes=attributes.byRoad.get(row.id);const result={key,rows,g,nodes,attributes};cache.set(dataset,result);return result}
 export function nearbySpawnPoints(points,observers,min=12,max=125,limit=24){return (points||[]).map(p=>({...p,d:observers.reduce((d,q)=>Math.min(d,dist(p,q)),Infinity)})).filter(p=>p.d>=min&&p.d<=max).sort((a,b)=>a.d-b.d||a.id.localeCompare(b.id)).slice(0,limit)}
 export function inCrosswalk(p,q,margin=.2){const x=p.x-q.x,z=p.z-q.z;return Math.abs(x*q.ux+z*q.uz)<=q.length/2+margin&&Math.abs(x*q.nx+z*q.nz)<=q.reach+margin}
 function allowedStep(attributes,a,b){const before=attributes.roadHits(a),after=attributes.roadHits(b);if(!after.length)return true;const crossings=attributes.crossNear(b);if(after.every(r=>crossings.some(q=>q.roadId===r.id&&inCrosswalk(b,q))))return true;

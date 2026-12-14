@@ -24,7 +24,7 @@ export function createGISStream(parent,prepare,{onError=()=>{},editor=false}={})
  function detail(c,e,enable){
  if(enable===e.detail)return;
  if(!enable){e.roads?.dispose();e.areas?.dispose();e.roads=e.areas=null;e.detail=false;return}
- const options=gisSettings(layout.gisSettings),cfg={actors:options.roads?c.roads:[],gis:{...dataset.gis,buildings:options.areas?c.buildings:[]},gisSettings:options,junctionOverrides:layout.junctionOverrides,junctionNodes:c.junctions||[],roadClipBounds:[c.minX,c.minZ,c.maxX,c.maxZ],areaConfig:layout.areaConfig,smartMaterials:layout.smartMaterials};
+ const options=gisSettings(layout.gisSettings),cfg={actors:options.roads?c.roads:[],gis:{...dataset.gis,buildings:options.areas?c.buildings:[]},gisSettings:options,junctionOverrides:layout.junctionOverrides,junctionNodes:c.junctions||[],crosswalkClips:c.crosswalkClips||[],roadClipBounds:[c.minX,c.minZ,c.maxX,c.maxZ],areaConfig:layout.areaConfig,smartMaterials:layout.smartMaterials};
  e.roads=createRoadVisuals(e.root,prepare,{lazyGIS:true,onError:fail});e.roads.sync(cfg);
  e.areas=createAreaVisuals(e.root,prepare,{editor,lazyGIS:true,onError:fail});e.areas.sync(cfg,dataset.gis.size);e.detail=true
  }

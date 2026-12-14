@@ -3,7 +3,7 @@ import {normalizeDataset,normalizeGISRef,GIS_MAX_BYTES} from './world-gis-datase
 const memory=new Map(),inflight=new Map(),DB='roundbox.gis.cache.v1',STORE='datasets',REPO='mawasetiawan/roundbox-office-party',ROOT='https://raw.githubusercontent.com/'+REPO+'/main/gis-data/';
 const encoder=new TextEncoder();
 export async function datasetHash(text){const bytes=encoder.encode(text);if(bytes.length>GIS_MAX_BYTES)throw Error('GIS dataset exceeds 4 MiB. Reduce arena size.');const hash=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')}
-function remember(hash,d){rememberGISTerrain(hash,d.gis);memory.delete(hash);memory.set(hash,d);while(memory.size>4)memory.delete(memory.keys().next().value);return d}
+function remember(hash,d){rememberGISTerrain(hash,d.gis,d.roads);memory.delete(hash);memory.set(hash,d);while(memory.size>4)memory.delete(memory.keys().next().value);return d}
 export const cachedGIS=ref=>ref?memory.get(ref.hash)||null:null;
 function database(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error('GIS cache unavailable'));r.onblocked=()=>reject(Error('GIS cache blocked'))})}
 async function cacheOp(mode,fn){const db=await database();try{return await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,mode),r=fn(tx.objectStore(STORE));tx.oncomplete=()=>resolve(r.result);tx.onerror=()=>reject(tx.error||Error('GIS cache operation failed'));tx.onabort=()=>reject(tx.error||Error('GIS cache aborted'))})}finally{db.close()}}

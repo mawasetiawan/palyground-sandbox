@@ -11,7 +11,15 @@ export function detectJunctions(roads,{terrain=false}={}){
  }seen.push(s);if(!ks)large.push(s);else for(const k of ks){if(!bins.has(k))bins.set(k,[]);bins.get(k).push(s)}}
  return [...nodes.values()].filter(n=>n.arms.length>=3).map(n=>({...n,arms:n.arms.sort((a,b)=>Math.atan2(a.u[1],a.u[0])-Math.atan2(b.u[1],b.u[0]))})).sort((a,b)=>a.id.localeCompare(b.id))
 }
-export function junctionPatches(j,radius,{lowerLayerOwns=false}={}){if(!(radius>0))return [];const out=[],p=j.position,arms=j.arms;for(let i=0;i<arms.length;i++){const a=arms[i],b=arms[(i+1)%arms.length],u=a.u,v=b.u,den=cross(u,v);if(den<.12)continue;const owner=lowerLayerOwns&&((b.layerPriority??0)<(a.layerPriority??0))?b:a;const A=[-u[1]*a.width/2,u[0]*a.width/2],B=[v[1]*b.width/2,-v[0]*b.width/2],d=sub(B,A),t=cross(d,v)/den,k=cross(d,u)/den;if(t<0||k<0)continue;
+export function junctionThrough(j){
+ let best=null;const arms=j.arms||[];
+ for(let i=0;i<arms.length;i++)for(let k=i+1;k<arms.length;k++){
+  const a=arms[i],b=arms[k],dot=a.u[0]*b.u[0]+a.u[1]*b.u[1];if(dot>-.94)continue;
+  const score=-dot+(a.road===b.road?.toString()?0.025:0),priority=(a.layerPriority??0)+(b.layerPriority??0),key=[a.road,b.road].sort().join('|');
+  if(!best||score>best.score+1e-6||Math.abs(score-best.score)<=1e-6&&(priority>best.priority||priority===best.priority&&key<best.key))best={score,priority,key,roads:new Set([a.road,b.road])}
+ }return best?.roads||new Set()
+}
+export function junctionPatches(j,radius,{lowerLayerOwns=false,throughRoads=null}={}){if(!(radius>0))return [];const out=[],p=j.position,arms=j.arms;for(let i=0;i<arms.length;i++){const a=arms[i],b=arms[(i+1)%arms.length],u=a.u,v=b.u,den=cross(u,v);if(den<.12)continue;const at=throughRoads?.has(a.road),bt=throughRoads?.has(b.road),owner=at!==bt?(at?b:a):lowerLayerOwns&&((b.layerPriority??0)<(a.layerPriority??0))?b:a;const A=[-u[1]*a.width/2,u[0]*a.width/2],B=[v[1]*b.width/2,-v[0]*b.width/2],d=sub(B,A),t=cross(d,v)/den,k=cross(d,u)/den;if(t<0||k<0)continue;
  const corner=[A[0]+u[0]*t,A[1]+u[1]*t],angle=Math.acos(clamp(u[0]*v[0]+u[1]*v[1],-1,1)),length=Math.min(radius/Math.tan(angle/2),Math.max(0,a.length-t),Math.max(0,b.length-k),20);if(length<.01)continue;
  const from=corner.map((x,i)=>x+u[i]*length),to=corner.map((x,i)=>x+v[i]*length),radiusActual=length*Math.tan(angle/2),bis=[u[0]+v[0],u[1]+v[1]],bisLen=Math.hypot(...bis),center=corner.map((x,i)=>x+bis[i]/bisLen*radiusActual/Math.sin(angle/2)),a0=Math.atan2(from[1]-center[1],from[0]-center[0]),a1=Math.atan2(to[1]-center[1],to[0]-center[0]),turn=Math.atan2(Math.sin(a1-a0),Math.cos(a1-a0)),point=q=>[p[0]+q[0],p[1],p[2]+q[1]],C=point(corner);let prev=point(from),steps=Math.max(6,Math.min(32,Math.ceil(Math.abs(turn)*radiusActual*5)));for(let j=1;j<=steps;j++){const a=a0+turn*j/steps,q=point(j===steps?to:[center[0]+Math.cos(a)*radiusActual,center[1]+Math.sin(a)*radiusActual]);out.push({road:owner.road,poly:[C,prev,q]});prev=q}}
  return out

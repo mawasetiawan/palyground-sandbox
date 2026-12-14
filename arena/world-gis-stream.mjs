@@ -1,4 +1,4 @@
-import {gisSettings} from './gis-surface-policy.mjs?v=0.4.20';
+import {gisSettings,gradedTerrain} from './gis-surface-policy.mjs?v=0.4.20';
 import * as THREE from 'three';
 import {chunkPlan,terrainStep} from './world-gis-dataset.mjs?v=0.4.17';
 import {loadGIS} from './world-gis-store.mjs?v=0.4.17';
@@ -15,7 +15,7 @@ export function createGISStream(parent,prepare,{onError=()=>{},editor=false}={})
  function clear(){generation++;for(const id of [...live.keys()])drop(id);dataset=null;plan=[];nodes=[];loading=false;firstReady=false;error=''}
  function fail(message){error=String(message);onError(error)}
  function sync(doc,force=false){const next=JSON.stringify([doc?.gisRef||null,doc?.areaConfig||null,doc?.smartMaterials||null,doc?.gisSettings||null,doc?.junctionOverrides||null]);if(!force&&next===key)return;key=next;const oldNodes=layout?.gisRef?.hash===doc?.gisRef?.hash?nodes:[];clear();nodes=oldNodes;layout=doc;if(!doc?.gisRef||disposed)return;const gen=generation;loading=true;
- loadGIS(doc.gisRef,{retry:force}).then(d=>{if(disposed||gen!==generation)return;dataset=d;const options=gisSettings(doc.gisSettings);material.color.set(options.terrainColor);const max=Math.max(...d.gis.heights)/10;const chunks=chunkPlan(d,options,doc.junctionOverrides);nodes=chunks.junctions||[];plan=chunks.map(c=>({...c,box:new THREE.Box3(new THREE.Vector3(c.bounds[0]-8,-1,c.bounds[1]-8),new THREE.Vector3(c.bounds[2]+8,max+12,c.bounds[3]+8))}));loading=false}).catch(e=>{if(!disposed&&gen===generation){loading=false;fail(e.message)}})
+ loadGIS(doc.gisRef,{retry:force}).then(d=>{if(disposed||gen!==generation)return;const options=gisSettings(doc.gisSettings);dataset={...d,gis:gradedTerrain(d.gis,d.roads,options)};material.color.set(options.terrainColor);const max=dataset.gis.heights.reduce((m,y)=>Math.max(m,y),0)/10;const chunks=chunkPlan(d,options,doc.junctionOverrides);nodes=chunks.junctions||[];plan=chunks.map(c=>({...c,box:new THREE.Box3(new THREE.Vector3(c.bounds[0]-8,-1,c.bounds[1]-8),new THREE.Vector3(c.bounds[2]+8,max+12,c.bounds[3]+8))}));loading=false}).catch(e=>{if(!disposed&&gen===generation){loading=false;fail(e.message)}})
  }
  function geometry(c,step){const geo=new THREE.BufferGeometry(),p=terrainTriangles(dataset.gis,c.x,c.z,c.cells,step).flat(2);geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));geo.computeVertexNormals();geo.computeBoundingSphere();return geo}
  function build(c,step){const root=new THREE.Group();root.name='GIS chunk '+c.id;const mesh=new THREE.Mesh(geometry(c,step),material);mesh.userData.gisTerrain=true;root.add(mesh);group.add(root);prepare?.(mesh,{cast:false});const e={root,mesh,step,roads:null,areas:null,lastSeen:performance.now(),detail:false};live.set(c.id,e);return e}

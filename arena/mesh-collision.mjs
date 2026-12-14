@@ -29,8 +29,8 @@ export function closestSegmentTriangle(p,q,t){
 const overlaps=(a,b)=>a.min.every((v,i)=>v<=b.max[i]&&a.max[i]>=b.min[i]);
 function bounds(rows){return {min:[0,1,2].map(i=>Math.min(...rows.map(t=>t.min[i]))),max:[0,1,2].map(i=>Math.max(...rows.map(t=>t.max[i])))}}
 function tree(rows){if(!rows.length)return null;const box=bounds(rows);if(rows.length<=12)return {...box,rows};const span=sub(box.max,box.min),axis=span.indexOf(Math.max(...span));rows.sort((a,b)=>a.min[axis]+a.max[axis]-b.min[axis]-b.max[axis]);const m=rows.length>>1;return {...box,left:tree(rows.slice(0,m)),right:tree(rows.slice(m))}}
-export function createMeshCollider(raw){
- if(raw.length>MAX_WORLD_TRIANGLES)throw Error('World collision exceeds '+MAX_WORLD_TRIANGLES+' triangles. No simplification applied.');
+export function createMeshCollider(raw,maxTriangles=MAX_WORLD_TRIANGLES){
+ if(raw.length>Math.min(maxTriangles,MAX_WORLD_TRIANGLES+131072))throw Error('World collision triangle budget exceeded. No simplification applied.');
  const rows=[];for(const v of raw){if(v.length!==3||v.some(p=>p.length!==3||p.some(n=>!Number.isFinite(n))))throw Error('Invalid collision vertex');const n=cross(sub(v[1],v[0]),sub(v[2],v[0]));if(len2(n)<1e-18)continue;rows.push({v,normal:norm(n),min:[0,1,2].map(i=>Math.min(...v.map(p=>p[i]))),max:[0,1,2].map(i=>Math.max(...v.map(p=>p[i])))})}
  const root=tree(rows);return {count:rows.length,query(box){const out=[];function visit(t){if(!t||!overlaps(t,box))return;if(t.rows){for(const r of t.rows)if(overlaps(r,box))out.push(r)}else{visit(t.left);visit(t.right)}}visit(root);return out}}
 }

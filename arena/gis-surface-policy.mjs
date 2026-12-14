@@ -1,3 +1,4 @@
+import {checkedSnapY} from './actor-position-limits.mjs?v=0.4.41';
 import {normalizeTraffic} from './route-traffic-policy.mjs?v=0.4.11';
 import {normalizeRoad} from './road-network.mjs?v=0.3.64';
 import {detectJunctions,junctionThrough} from './road-junctions.mjs?v=0.4.31';
@@ -72,7 +73,31 @@ export function terrainSupport(g,x,z,min=[0,0,0],max=[0,0,0]){if(!g)return null;
  const samples=(a,b)=>{a=clamp(a,-h,h);b=clamp(b,-h,h);const out=[a,(a+b)/2,b];for(let i=Math.ceil((a+h)/step);i<=(b+h)/step;i++)out.push(i*step-h);return out};
  let y=-Infinity;for(const X of samples(l,r))for(const Z of samples(t,b))y=Math.max(y,heightAt(g,X,Z));return y-min[1]}
 export function repairTerrainBody(g,p,shape,radius=0,epsilon=.005){const min=shape?.min||[-radius,0,-radius],max=shape?.max||[radius,0,radius],floor=terrainSupport(g,p.x,p.z,min,max);if(floor===null||p.y>=floor-epsilon)return false;p.y=floor+epsilon;p.grounded=true;return true}
-export function snapGISPosition(g,row,bounds,onlyBelow=false,clearance=.02){const [x,y,z]=row.position,floor=terrainSupport(g,x,z,bounds?.min,bounds?.max);if(floor===null)return null;const target=Math.ceil((floor+clearance)*100)/100;if(onlyBelow&&y>=floor-.01)return null;if(row.type!=='scene'&&(target<0||target>40))throw Error(row.name+': terrain snap outside existing 0–40 m actor Y range');return [x,target,z]}
+// Editor-only exact rectangular footprint maximum on the triangulated height grid.
+// Interior maxima occur at grid vertices; rectangle edges can cross cell diagonals.
+// Tile maxima are cached only for the current snap batch and only if fully covered.
+// Work depends on footprint/grid density, never vertical height.
+export function snapTerrainSupport(g,x,z,min=[0,0,0],max=[0,0,0],tiles=new Map()){
+ if(!g)return null;const n=g.n,h=g.size/2,step=g.size/(n-1),H=g.heights;
+ let l=x+min[0],r=x+max[0],t=z+min[2],b=z+max[2];
+ if(![l,r,t,b,min[1],step].every(Number.isFinite)||step<=0||l>r||t>b||r<-h||l>h||b<-h||t>h)return null;
+ l=clamp(l,-h,h);r=clamp(r,-h,h);t=clamp(t,-h,h);b=clamp(b,-h,h);
+ const u0=(l+h)/step,u1=(r+h)/step,v0=(t+h)/step,v1=(b+h)/step;
+ let peak=-Infinity;
+ const sample=(u,v)=>{const i=clamp(Math.floor(u),0,n-2),j=clamp(Math.floor(v),0,n-2),a=u-i,b=v-j,k=j*n+i;peak=Math.max(peak,(a+b<=1?H[k]+a*(H[k+1]-H[k])+b*(H[k+n]-H[k]):H[k+n+1]+(1-a)*(H[k+n]-H[k+n+1])+(1-b)*(H[k+1]-H[k+n+1]))/10)};
+ // Edge endpoints, crossings with grid lines and the u+v=integer diagonals.
+ for(const u of [u0,u1]){sample(u,v0);sample(u,v1);for(let v=Math.ceil(v0);v<=v1;v++)sample(u,v);for(let k=Math.ceil(u+v0);k<=u+v1;k++)sample(u,clamp(k-u,v0,v1))}
+ for(const v of [v0,v1]){for(let u=Math.ceil(u0);u<=u1;u++)sample(u,v);for(let k=Math.ceil(v+u0);k<=v+u1;k++)sample(clamp(k-v,u0,u1),v)}
+ const i0=Math.ceil(u0),i1=Math.floor(u1),j0=Math.ceil(v0),j1=Math.floor(v1),T=32;
+ for(let tj=Math.floor(j0/T);tj<=Math.floor(j1/T)&&j0<=j1&&i0<=i1;tj++)for(let ti=Math.floor(i0/T);ti<=Math.floor(i1/T);ti++){
+  const a=ti*T,c=tj*T,e=Math.min(n-1,a+T-1),f=Math.min(n-1,c+T-1),full=i0<=a&&i1>=e&&j0<=c&&j1>=f,key=tj*Math.ceil(n/T)+ti;
+  let m=full?tiles.get(key):undefined;
+  if(m===undefined){m=-Infinity;for(let j=Math.max(j0,c);j<=Math.min(j1,f);j++)for(let i=Math.max(i0,a);i<=Math.min(i1,e);i++)m=Math.max(m,H[j*n+i]);if(full)tiles.set(key,m)}
+  peak=Math.max(peak,m/10)
+ }
+ return Number.isFinite(peak)?peak-min[1]:null
+}
+export function snapGISPosition(g,row,bounds,onlyBelow=false,clearance=.02,tiles){const [x,y,z]=row.position,floor=snapTerrainSupport(g,x,z,bounds?.min,bounds?.max,tiles);if(floor===null)return null;const target=Math.ceil((floor+clearance)*100)/100;if(onlyBelow&&y>=floor-.01)return null;return [x,checkedSnapY(target,row.type,row.name),z]}
 
 export function terrainNormal(g,x,z,radius=.5){const h=g.size/2,r=Math.max(.05,radius);x=clamp(x,-h,h);z=clamp(z,-h,h);const l=Math.max(-h,x-r),right=Math.min(h,x+r),t=Math.max(-h,z-r),b=Math.min(h,z+r),dx=(heightAt(g,right,z)-heightAt(g,l,z))/Math.max(.001,right-l),dz=(heightAt(g,x,b)-heightAt(g,x,t))/Math.max(.001,b-t),len=Math.hypot(dx,1,dz);return [-dx/len,1/len,-dz/len]}
 
@@ -83,4 +108,4 @@ export function meshTerrainSupport(g,x,z,shape){
  for(const row of rows){const t=(row.v||row).map(p=>[p[0]+x,p[1],p[2]+z]);for(const p of t)if(Math.abs(p[0])<=h&&Math.abs(p[2])<=h)max=Math.max(max,heightAt(g,p[0],p[2])-p[1]);const [a,b,c]=t,det=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);if(Math.abs(det)<1e-8)continue;const split=drapeGIS(t,g,300000);work+=split.length;if(work>500000)throw Error('Surface snap geometry budget exceeded; use a fitted proxy');for(const p of split){const u=((p[0]-a[0])*(c[2]-a[2])-(p[2]-a[2])*(c[0]-a[0]))/det,v=((b[0]-a[0])*(p[2]-a[2])-(b[2]-a[2])*(p[0]-a[0]))/det;max=Math.max(max,p[1]-(a[1]+u*(b[1]-a[1])+v*(c[1]-a[1])))}}
  return Number.isFinite(max)?max:null
 }
-export function snapNormalPosition(g,row,shape,clearance=.02){const [x,,z]=row.position,exact=meshTerrainSupport(g,x,z,shape);if(exact===null)return snapGISPosition(g,row,shape,false,clearance);const y=Math.ceil((exact+clearance)*100)/100;if(row.type!=='scene'&&(y<0||y>40))throw Error(row.name+': terrain snap outside existing 0–40 m actor Y range');return [x,y,z]}
+export function snapNormalPosition(g,row,shape,clearance=.02){const [x,,z]=row.position,exact=meshTerrainSupport(g,x,z,shape);if(exact===null)return snapGISPosition(g,row,shape,false,clearance);const y=Math.ceil((exact+clearance)*100)/100;return [x,checkedSnapY(y,row.type,row.name),z]}

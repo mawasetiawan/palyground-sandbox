@@ -14,3 +14,6 @@ Final r4 regression: 8 additional transformed checks using real chassis movement
 
 ## r5 — entry performance recorder and editor capacity
 Fixed stale 24,000-character Apply/Paste Properties limit. Shared 1,048,576-character layout cap; map record cap 2,500,000 characters in packMaps and repository Firebase rules (live rules deployment not performed); actor/definition count limits unchanged. Opt-in Troubleshoot recorder, 120s max, 250ms sparse aggregates with integer microseconds, fixed dictionaries and anonymous actor ordinals, bounded events, minified JSON export. Host timing requires host/local. Guest frame timing only. No source, positions, or auth. Syntax checks passed. Entry planning refinements to follow in candidate; pending ACC.
+
+## r6 — bounded entry planning
+Resumable stage candidate search and A* (no repeated full restart per tick). Cooperative 6ms aggregate planning budget per host tick, up to 3ms per slice; one atomic collision check may overrun. Pose tolerances, stage failure retry delay 650ms, route failure retry 750ms, path blocked retry 250ms, timeout event and 1200ms cooldown. Actual movement and transfer clearance unchanged. Project and nav-edge timing metrics added. Transformed syntax passed; regression fixture pending. Pending ACC.

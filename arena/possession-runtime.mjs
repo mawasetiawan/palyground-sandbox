@@ -1,7 +1,8 @@
+import {entryPlanningSlice,entryPoseChanged} from './entry-planning-budget.mjs?v=0.4.51-r5';
 import {entryTraceActive,entryTraceScope,beginEntryScope,endEntryScope,entryMetric,entryEvent} from './entry-recorder.mjs?v=0.4.51-r5';
 import {boundaryFor,insideBoundary,shapeInsideBoundary} from './world-boundary.mjs?v=0.4.50';
 import {aiProfile} from './actor-ai.mjs?v=0.4.45';
-import {vehicleEntryReference,entryDistance,findEntryStage} from './vehicle-entry-policy.mjs?v=0.4.46';
+import {vehicleEntryReference,entryDistance,createEntryStageSearch,stepEntryStageSearch} from './vehicle-entry-policy.mjs?v=0.4.46';
 import {heightAt} from './world-gis.mjs?v=0.4.16';
 import {exitMomentum,findVehicleExit,exitBrakeRate,exitNeedsSimulation} from './vehicle-exit-policy.mjs?v=0.4.26';
 import {applyDriveAssist,resetDriveAssist} from './drive-assist.mjs?v=0.4.22';
@@ -10,7 +11,7 @@ import {worldTerrain,terrainSupport} from './gis-surface-policy.mjs?v=0.4.20';
 import {playerRigKey,resolveActorPossession} from './player-rig-policy.mjs?v=0.4.19';
 import {updateGears,resetGears,gearTarget,gearLimit} from './vehicle-gears.mjs?v=0.4.14';
 import {trafficDriverAllowed,coordinateTraffic} from './route-traffic-policy.mjs?v=0.4.11';
-import {findApproachPath} from './approach-navigation.mjs?v=0.4.10';
+import {createApproachSearch,stepApproachSearch} from './approach-navigation.mjs?v=0.4.10';
 import {queueVehiclePawnHit,queueVehicleExitHit} from './vehicle-pawn-hit.mjs?v=0.4.04';
 import {vehicleCenter,centeredOrigin,exactExitBlend} from './vehicle-pivot.mjs?v=0.4.06';
 import {itemCollision,itemTouchesActor,legacyGroundProxy} from './item-collision.mjs?v=0.3.48';
@@ -48,35 +49,40 @@ function movePawn(w,p,q,c,collider,floor,dt,speed,exclude=null,guard=false){cons
 const approachRoutes=new WeakMap(),enterApproach=new WeakMap(),approachProgress=new WeakMap();
 function walkVehicleApproach(w,p,o,d,row,q,c,collider,floor,dt,now){
  if(p.grounded&&floor&&!collider&&p.y>0&&p.y<=.1&&exitClear(w,p,{x:p.x,y:0,z:p.z},c,collider))p.y=0;
- const terrain=worldTerrain(w),projectionCache=new Map(),r=actorRadius(p,c),h=actorHeight(p,c),project=v=>{if(!terrain)return v;const half=terrain.size/2;if(Math.abs(v.x)>half||Math.abs(v.z)>half)return null;const key=v.x.toFixed(5)+','+v.z.toFixed(5);if(projectionCache.has(key))return projectionCache.get(key);const y=heightAt(terrain,v.x,v.z),q=collider?projectTerrainCapsule(collider,v.x,v.z,y,r,h):{...v,y};projectionCache.set(key,q);return q};
+ const terrain=worldTerrain(w),projectionCache=new Map(),r=actorRadius(p,c),h=actorHeight(p,c),projectImpl=v=>{if(!terrain)return v;const half=terrain.size/2;if(Math.abs(v.x)>half||Math.abs(v.z)>half)return null;const key=v.x.toFixed(5)+','+v.z.toFixed(5);if(projectionCache.has(key))return projectionCache.get(key);const y=heightAt(terrain,v.x,v.z),q=collider?projectTerrainCapsule(collider,v.x,v.z,y,r,h):{...v,y};projectionCache.set(key,q);return q},project=v=>{if(!entryTraceScope())return projectImpl(v);const t=performance.now(),q=projectImpl(v);entryMetric('project',performance.now()-t,!q);return q};
  const here=()=>({x:p.x,y:p.y||0,z:p.z}),safe=v=>freePoint(w,p,v,c,collider,null)&&looseClear(w,v,c,p),clear=(a,b)=>transferClear(w,p,a,b,c,collider,null);
  // Check support while walking; do not create airborne shortcuts on elevated maps.
  const supported=v=>floor&&v.y<=.012||!!collider&&moveMeshCapsule(collider,v,{x:0,y:-.07,z:0},actorRadius(p,c),actorHeight(p,c),floor).grounded;
- const navigable=(a,b)=>{if(!terrain&&!clear(a,b))return false;const n=Math.max(1,Math.ceil(distance(a,b)/Math.max(.1,actorRadius(p,c)*.6)));let last=a;for(let i=1;i<=n;i++){const t=i/n,v=project({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});if(!v||!safe(v)||!terrain&&!supported(v)||terrain&&(Math.abs(v.y-last.y)>Math.hypot(v.x-last.x,v.z-last.z)*1.25+.035||!clear(last,v)))return false;last=v}return true};
- let authored=q;const id=p.possession.itemId,seat=localPoint(o,row,d.seat);
- if(terrain){const ground=project(q);if(ground&&authored.y<ground.y)authored={...authored,y:ground.y};const center=vehicleCenter(o,constraintPivot(w,id,o,d)),shape=constraintShape(w,id,o),extent=shape?Math.hypot(shape.max[0]-shape.min[0],shape.max[2]-shape.min[2]):scaledVehiclePossession(d,row).radius*2;
-  let state=approachRoutes.get(p);if(!state){state={path:null,goal:null,nextPlan:0,checkAt:0};approachRoutes.set(p,state)}
-  const poseKey=[o.x,o.y,o.z,o.angle,o.terrainPitch,o.terrainRoll].join('|');let plan=state.stagePlan;
-  if(!plan||state.stagePose!==poseKey||!safe(plan.stage)){if(now<(state.stageRetry||0)&&state.stagePose===poseKey){approachBlockedIntent(p,q);return false}state.stagePose=poseKey;state.stageRetry=now+400;plan=findEntryStage(authored,center,o.angle||0,extent,r,project,safe,(a,b)=>transferClear(w,p,a,b,c,collider,id),seat);state.stagePlan=plan;if(!plan){approachBlockedIntent(p,q);return false}}
-  q=plan.stage;authored=plan.via;
- }else{
- // Existing flat / non-GIS staging behavior, with same-side search.
- if(!safe(q)||!supported(q)){const center=vehicleCenter(o,constraintPivot(w,id,o,d)),shape=constraintShape(w,id,o),extent=shape?Math.hypot(shape.max[0]-shape.min[0],shape.max[2]-shape.min[2]):scaledVehiclePossession(d,row).radius*2;
- const plan=findEntryStage(authored,center,o.angle||0,extent,r,v=>({...v,y:here().y}),v=>safe(v)&&supported(v),(a,b)=>transferClear(w,p,a,b,c,collider,id),seat);
- if(!plan){approachBlockedIntent(p,q);return false}q=plan.stage;authored=plan.via}
+ const navigableImpl=(a,b)=>{if(!terrain&&!clear(a,b))return false;const n=Math.max(1,Math.ceil(distance(a,b)/Math.max(.1,actorRadius(p,c)*.6)));let last=a;for(let i=1;i<=n;i++){const t=i/n,v=project({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});if(!v||!safe(v)||!terrain&&!supported(v)||terrain&&(Math.abs(v.y-last.y)>Math.hypot(v.x-last.x,v.z-last.z)*1.25+.035||!clear(last,v)))return false;last=v}return true},navigable=(a,b)=>{if(!entryTraceScope())return navigableImpl(a,b);const t=performance.now(),ok=navigableImpl(a,b);entryMetric('nav-edge',performance.now()-t,!ok);return ok};
+ let authored=q;const id=p.possession.itemId,seat=localPoint(o,row,d.seat);let state=approachRoutes.get(p);if(!state){state={path:null,goal:null,nextPlan:0,checkAt:0};approachRoutes.set(p,state)}
+ if(entryPoseChanged(state.stagePose,o)&&now>=(state.stageRetry||0)){state.stagePose={x:o.x,y:o.y,z:o.z,angle:o.angle,terrainPitch:o.terrainPitch,terrainRoll:o.terrainRoll};state.stagePlan=null;state.stageSearch=null;state.path=null;state.pathSearch=null;state.nextPlan=0;state.stageCheckAt=0}
+ if(!state.stagePlan){
+  if(now<(state.stageRetry||0)){approachBlockedIntent(p,q);return false}
+  if(!state.stageSearch){const ground=terrain?project(q):q;if(ground&&authored.y<ground.y)authored={...authored,y:ground.y};const center=vehicleCenter(o,constraintPivot(w,id,o,d)),shape=constraintShape(w,id,o),extent=shape?Math.hypot(shape.max[0]-shape.min[0],shape.max[2]-shape.min[2]):scaledVehiclePossession(d,row).radius*2;
+   state.stagePose={x:o.x,y:o.y,z:o.z,angle:o.angle,terrainPitch:o.terrainPitch,terrainRoll:o.terrainRoll};
+   if(!terrain&&safe(q)&&supported(q))state.stagePlan={stage:q,via:q};else state.stageSearch=createEntryStageSearch(authored,center,o.angle||0,extent,r,seat)
+  }
+  if(!state.stagePlan){const t=entryTraceScope()?performance.now():null,result=entryPlanningSlice(w,canWork=>stepEntryStageSearch(state.stageSearch,terrain?project:v=>({...v,y:here().y}),v=>safe(v)&&(terrain||supported(v)),(a,b)=>transferClear(w,p,a,b,c,collider,id),canWork));if(t!==null)entryMetric('stage',performance.now()-t,result.status==='missing');
+   if(result.status==='yield'){if(entryTraceScope())entryMetric('budget-yield');approachBlockedIntent(p,q);return false}
+   state.stageSearch=null;if(result.status==='missing'){state.stageRetry=now+650;if(entryTraceActive())entryEvent(p,'stage-missing',result.checks||0);approachBlockedIntent(p,q);return false}state.stagePlan=result.plan;state.stageRetry=now+350;state.stageCheckAt=now+250;if(entryTraceActive())entryEvent(p,'stage-ready',result.checks||0)
+  }
  }
+ if(now>=(state.stageCheckAt||0)){state.stageCheckAt=now+250;if(!safe(state.stagePlan.stage)){state.stagePlan=null;state.stageSearch=null;state.path=null;state.pathSearch=null;state.stageRetry=now+400;approachBlockedIntent(p,q);return false}}
+ q=state.stagePlan.stage;authored=state.stagePlan.via;
  if(distance(p,q)<.065&&safe(q)&&navigable(here(),q)){pose(p,q);enterApproach.set(p,{...authored});return true}
- let state=approachRoutes.get(p);if(!state){state={path:null,goal:null,nextPlan:0,checkAt:0};approachRoutes.set(p,state)}
- if(state.goal&&distance(state.goal,q)>.12){state.path=null;state.nextPlan=0}
- if(state.path?.length&&now>=state.checkAt){state.checkAt=now+250;if(!navigable(here(),state.path[0]))state.path=null}
- if(!state.path?.length&&now>=state.nextPlan){const start=here(),scaled=scaledVehiclePossession(d,row);state.goal={...q};state.nextPlan=now+450;state.checkAt=now+250;
-  state.path=findApproachPath(start,q,navigable,{step:Math.max(.28,Math.min(.6,actorRadius(p,c)*1.2)),padding:Math.max(3,Math.min(12,scaled.radius*2+2)),maxNodes:450,project});
+ if(state.goal&&distance(state.goal,q)>.12){state.path=null;state.pathSearch=null;state.goal=null;state.nextPlan=now+150}
+ if(state.path?.length&&now>=state.checkAt){state.checkAt=now+250;if(!navigable(here(),state.path[0])){state.path=null;state.nextPlan=now+200}}
+ if(!state.path?.length&&now>=state.nextPlan){
+  if(!state.pathSearch){const scaled=scaledVehiclePossession(d,row);state.goal={...q};state.pathSearch=createApproachSearch(here(),q,{step:Math.max(.28,Math.min(.6,r*1.2)),padding:Math.max(3,Math.min(12,scaled.radius*2+2)),maxNodes:450})}
+  const t=entryTraceScope()?performance.now():null,result=entryPlanningSlice(w,canWork=>stepApproachSearch(state.pathSearch,navigable,project,canWork));if(t!==null)entryMetric('path',performance.now()-t,result.status==='missing');
+  if(result.status==='yield'){if(entryTraceScope())entryMetric('budget-yield');approachBlockedIntent(p,q);return false}
+  state.pathSearch=null;state.path=result.path;state.nextPlan=now+(result.status==='missing'?750:450);state.checkAt=now+250;if(entryTraceActive())entryEvent(p,result.status==='missing'?'path-missing':'path-ready',result.expanded||0,result.checks||0)
  }
  const target=state.path?.[0];if(!target){approachBlockedIntent(p,q);return false}
  const dx=target.x-p.x,dz=target.z-p.z,l=Math.hypot(dx,dz);if(l>.01){const heading=Math.atan2(dx,dz);p.angle=(p.angle||0)+angleDelta(p.angle||0,heading)*Math.min(1,dt*12);p.inputX=dx/l;p.inputZ=dz/l}
  const old=here(),len=distance(old,target),t=Math.min(1,d.approachSpeed*actorSpeedScale(p,c)*dt/Math.max(.00001,len)),next=project({x:old.x+(target.x-old.x)*t,y:old.y+(target.y-old.y)*t,z:old.z+(target.z-old.z)*t});
  // Never push through an obstacle or snap to a waypoint if collision changed.
- if(!next||!navigable(old,next)){state.path=null;approachBlockedIntent(p,target);return false}
+ if(!next||!navigable(old,next)){state.path=null;state.pathSearch=null;state.nextPlan=now+250;if(entryTraceActive())entryEvent(p,'blocked');approachBlockedIntent(p,target);return false}
  pose(p,next);if(distance(old,next)>.002)p.possession.phaseAt=now;if(distance(next,target)<.025){if(navigable(next,target)){pose(p,target);state.path.shift()}else state.path=null}
  const arrived=distance(p,q)<.025&&safe(q)&&navigable(here(),q);if(arrived){pose(p,q);enterApproach.set(p,{...authored})}return arrived;
 }
@@ -113,7 +119,7 @@ function stepPossessionImpl(w,id,p,inp,actions,c,dt,now,collider,floor,fresh){
    // Navigation includes the reserved chassis. Only phase 'enter' may exclude it.
    const arrived=walkVehicleApproach(w,p,o,d,row,q,c,collider,floor,dt,now);
    const marker=enterApproach.get(p)||q;if(arrived&&transferClear(w,p,p,marker,c,collider,s.itemId)&&transferClear(w,p,marker,point('seat'),c,collider,s.itemId)){approachProgress.delete(p);phase(p,'enter',now);const via=enterApproach.get(p);if(via&&distance(p,via)>.025){s.enterStaging=true;p.action='move'}else enterApproach.delete(p)}
-   else {const old=approachProgress.get(p);if(!old||distance(old,p)>.08)approachProgress.set(p,{x:p.x,y:p.y,z:p.z,at:now});else if(now-old.at>2200){releasePossession(w,id,p,c,collider,true);p.cooldown=Math.max(p.cooldown||0,now+450);return true}if(elapsed>d.approachTimeout)releasePossession(w,id,p,c,collider,true)}
+   else {const old=approachProgress.get(p);if(!old||distance(old,p)>.08)approachProgress.set(p,{x:p.x,y:p.y,z:p.z,at:now});else if(now-old.at>Math.min(6500,Math.max(3000,d.approachTimeout*1000))){if(entryTraceActive())entryEvent(p,'timeout');releasePossession(w,id,p,c,collider,true);p.cooldown=Math.max(p.cooldown||0,now+1200);return true}if(elapsed>d.approachTimeout){if(entryTraceActive())entryEvent(p,'timeout');releasePossession(w,id,p,c,collider,true);p.cooldown=Math.max(p.cooldown||0,now+1200)}}
    return true
   }
   const dx=q.x-p.x,dz=q.z-p.z;if(Math.hypot(dx,dz)>.01){p.angle=Math.atan2(dx,dz);p.inputX=dx/Math.max(.001,Math.hypot(dx,dz));p.inputZ=dz/Math.max(.001,Math.hypot(dx,dz))}

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {slopeSettings,slopeFrame,slopeAcceleration} from '../vehicle-slope-policy.mjs';
+const rad=Math.PI/180,d={radius:1,height:1.2,vehicle:{wheelbase:2.4,wheelRadius:.35,gravity:16}},pivot=[0,.6,0],o={x:0,y:.008,z:0,angle:0},normal=a=>[0,Math.cos(a*rad),-Math.sin(a*rad)],plane=(a,source='entity')=>(p,reach)=>{const y=Math.tan(a*rad)*p.z;return Math.abs(y-p.y)<=reach?{y,normal:normal(a),source}:null};
+assert.equal(slopeSettings().staticFriction,.95);assert.equal(slopeSettings({staticFriction:.4,slidingFriction:.8}).slidingFriction,.4);
+assert(slopeAcceleration(normal(30),d.vehicle).stuck);assert.equal(slopeAcceleration(normal(30),d.vehicle).z,0);assert(!slopeAcceleration(normal(50),d.vehicle).stuck);assert(slopeAcceleration(normal(50),d.vehicle).z<0);assert(slopeAcceleration(normal(50),{...d.vehicle,staticFriction:1.5}).stuck);
+const flat=slopeFrame(o,{...o,z:.12},d,pivot,0,plane(0));assert(flat);assert(Math.abs(flat.end.y-o.y)<.001);
+const a=30,up={...o,terrainPitch:-a*rad},next={...up,z:.12},plan=slopeFrame(up,next,d,pivot,0,plane(a));assert(plan);assert(Math.abs(plan.end.terrainPitch+a*rad)<1e-6);assert(Math.abs(plan.end.y-plan.start.y-.12*Math.tan(a*rad))<.01);assert(!plan.terrainOnly);
+const gis=slopeFrame(up,next,d,pivot,0,plane(a,'terrain'));assert(gis.terrainOnly);assert(!slopeFrame(up,next,{...d,vehicle:{...d.vehicle,maxSlope:20}},pivot,0,plane(a)));
+assert(!slopeFrame(o,{...o,z:.12},d,pivot,0,(p,r)=>p.z>0?null:plane(0)(p,r)));assert(!slopeFrame({...o,terrainRoll:Math.PI},o,d,pivot,0,plane(0)));
+const step=(p,reach)=>{const y=p.z>1.25?.4:0;return Math.abs(y-p.y)<=reach?{y,normal:[0,1,0],source:'entity'}:null};assert(!slopeFrame(o,{...o,z:.15},d,pivot,0,step));
+const down=slopeFrame(up,{...up,z:-.12},d,pivot,0,plane(a));assert(down&&down.end.y<down.start.y);

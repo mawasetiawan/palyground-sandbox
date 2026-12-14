@@ -8,7 +8,7 @@ export function slopeFrame(o,next,d,pivot,bottom,sample){
  for(const w of wheels){const a=worldWheel(o,w.local),b=worldWheel(next,w.local),A=sample(a,reach),B=sample({...b,y:A?.y??b.y},reach+.16);if(!A||!B||!Number.isFinite(A.y)||!Number.isFinite(B.y))return null;
  const travel=Math.hypot(b.x-a.x,b.z-a.z);if(Math.abs(B.y-A.y)>.045+travel*max)return null;
  if(A.normal&&A.normal[1]<Math.cos(cfg.maxSlope*rad)-.015||B.normal&&B.normal[1]<Math.cos(cfg.maxSlope*rad)-.015)return null;from.push(A);to.push(B)}
- const heights=to.map(q=>q.y),L=Math.max(.25,d.vehicle.wheelbase),W=Math.max(.3,d.radius*1.6),pitch=Math.atan2((heights[2]+heights[3]-heights[0]-heights[1])/2,L),roll=Math.atan2((heights[1]+heights[3]-heights[0]-heights[2])/2,W);
+ const heights=to.map(q=>q.y),L=Math.max(.25,d.vehicle.wheelbase),W=Math.max(.3,d.radius*1.6),normal=averageNormal(to),yaw=next.angle||0,cs=Math.cos(yaw),sn=Math.sin(yaw),nx=normal[0]*cs-normal[2]*sn,nz=normal[0]*sn+normal[2]*cs,coherent=to.every(q=>q.normal&&q.normal.reduce((sum,v,i)=>sum+v*normal[i],0)>.985),pitch=coherent?Math.atan2(nz,normal[1]):Math.atan2((heights[2]+heights[3]-heights[0]-heights[1])/2,L),roll=coherent?Math.atan2(-nx,Math.hypot(normal[1],nz)):Math.atan2((heights[1]+heights[3]-heights[0]-heights[2])/2,W);
  if(Math.hypot(Math.tan(pitch),Math.tan(roll))>max+.03)return null;
  const pose={...next,terrainPitch:pitch,terrainRoll:roll};
  const align=(p,refs)=>{const hs=[];for(let i=0;i<wheels.length;i++){const v=worldWheel(p,wheels[i].local),hit=sample({...v,y:refs[i].y},reach);if(!hit)return null;hs.push(hit.y-(v.y-p.y))}if(Math.max(...hs)-Math.min(...hs)>reach)return null;return Math.max(...hs)+.008};

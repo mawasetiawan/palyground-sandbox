@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {parkingFootprint,parkingCorners,parkingRadius,roadFootprintDistance} from '../parking-clearance-policy.mjs';
+import {buildGISAttributes} from '../gis-traffic-attributes.mjs';
+import {normalizeRoad} from '../road-network.mjs';
+import {normalizeTraffic} from '../route-traffic-policy.mjs';
+const row=(id,points,width=8)=>({id,points,closed:false,road:normalizeRoad({enabled:true,width}),traffic:normalizeTraffic({pedestrianEnabled:false},normalizeRoad({enabled:true,width}))});
+const r=row('gisroad_long',[[0,0,-100],[0,0,100]]),attr=buildGISAttributes([r],[]),anchors=attr.byRoad.get(r.id).vehicle;assert(anchors.some(p=>p.x<0)&&anchors.some(p=>p.x>0));
+const d={radius:.85,vehicle:{wheelbase:2.4,wheelRadius:.35}},f=parkingFootprint(d,[1,1,1],{min:[-1,0,-3],max:[1,1.5,3]});assert.equal(f.maxZ,3);const q=anchors[0],old=attr.parkingPoint(q,Math.hypot(.85,2.4/2+.65));assert(old);assert(attr.roadHits(old,parkingRadius(f)+.15).length>0);
+const candidates=attr.parkingCandidates(q,f),c=candidates[0];assert(c);assert(Math.abs(Math.abs(c.x)-6.3)<.01);assert(roadFootprintDistance(c,f,...r.points)>=4.25);assert(parkingCorners(c,f).every(p=>Math.abs(p.x)>4));assert(candidates.some(p=>Math.abs(p.x)>Math.abs(c.x)+.5));
+const wide=parkingFootprint(d,[1,1,1],{min:[-3,0,-4],max:[3,2,4]}),w=attr.parkingCandidates(q,wide)[0];assert(w&&Math.abs(w.x)>=7.25);assert(roadFootprintDistance(w,wide,...r.points)>=4.25);
+const diagonal=row('gisroad_diag',[[-70,0,-70],[70,0,70]]),a2=buildGISAttributes([diagonal],[]),p2=a2.parkingCandidates(a2.byRoad.get(diagonal.id).vehicle[0],f)[0];assert(p2&&roadFootprintDistance(p2,f,...diagonal.points)>=4.25);
+const f2=parkingFootprint(d,[2,1,3]);assert(f2.maxX>=1.7&&f2.maxZ>4);assert.equal(roadFootprintDistance({x:0,z:0,angle:0},f,[0,0,-10],[0,0,10]),0);assert.equal(roadFootprintDistance({x:0,z:0,angle:0},f,[5,0,-10],[5,0,10]),4);
+const small=row('gisroad_small',[[0,0,0],[0,0,6]]);assert(buildGISAttributes([small],[]).byRoad.get(small.id).vehicle.length>0);

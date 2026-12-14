@@ -1,5 +1,5 @@
 // Compact wire snapshots, never mutate the authoritative simulation.
-const spatial=new Set(['x','y','z','vx','vy','vz','angle','inputX','inputZ','resetX','resetZ','attackRate','reactionRate']);
+const spatial=new Set(['x','y','z','vx','vy','vz','angle','inputX','inputZ','motionVX','motionVZ','resetX','resetZ','attackRate','reactionRate']);
 const bytes=x=>JSON.stringify(x).length;
 const equal=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 export function wireSnapshot(world){const out=JSON.parse(JSON.stringify(world));for(const group of ['players','items'])for(const row of Object.values(out[group]||{}))for(const k of spatial)if(typeof row[k]==='number')row[k]=Math.round(row[k]*1000)/1000;for(const event of Object.values(out.fxEvents||{}))for(let i=1;i<=3;i++)event[i]=Math.round(event[i]*1000)/1000;return out}

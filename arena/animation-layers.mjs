@@ -1,3 +1,4 @@
+import {measuredGait} from './velocity-locomotion-policy.mjs?v=0.4.63';
 import {advanceBlend} from './blend-envelope.mjs?v=0.3.84';
 // Visual-only rotation layers, evaluated after locomotion. No physics/root motion changes.
 export const LAYER_EVENTS=['holding','holding_small','holding_heavy','charge','hit','throw','pickup','interact'];
@@ -21,7 +22,7 @@ export function holdingSlot(kind,clips){const k=kind==='heavy'?'holding_heavy':'
 const onceStates=new Set(['hit_reaction','hit','throw','pickup','death','interact','jump','land','navigation_failed']);
 export function animationPlan(p,at,clips,map,auto,layers,localInput=null){
  const exact=k=>clips['RB_slot_'+k]?'RB_slot_'+k:clips[map[k]]?map[k]:clips[auto?.[k]]?auto[k]:null;
- const move=()=>{if(p.action==='interact'||p.action==='hit'&&p.actionUntil>at)return 'idle';const moving=localInput?Math.hypot(localInput.x||0,localInput.z||0)>.05:p.action==='move'||Math.hypot(p.inputX||0,p.inputZ||0)>.05;return moving?(localInput?localInput.walk:p.walking)?'walk':'run':'idle'};
+ const move=()=>{if(p.action==='interact'||p.action==='hit'&&p.actionUntil>at)return 'idle';const measured=measuredGait(p,p.motionWalkSpeed,p.motionRunSpeed);if(measured!==null)return measured;const moving=localInput?Math.hypot(localInput.x||0,localInput.z||0)>.05:p.action==='move'||Math.hypot(p.inputX||0,p.inputZ||0)>.05;return moving?(localInput?localInput.walk:p.walking)?'walk':'run':'idle'};
  const air=p.grounded===false?(p.vy<0&&exact('fall')?'fall':'jump'):null;
  const land=p.grounded!==false&&move()==='idle'&&p.landUntil>at&&exact('land')?'land':null;
  const dead=p.hp<=0,action=p.action||'idle',reaction=!dead&&action==='hit_reaction'&&p.actionUntil>at,mask=p.aiming&&action==='charge'?(layers.charge==='arms'?'arms':'upper'):layers[action],layered=!dead&&!reaction&&mask&&mask!=='full',overlayName=layered?exact(action==='hit'?(p.attackSlot||'hit'):action):null;

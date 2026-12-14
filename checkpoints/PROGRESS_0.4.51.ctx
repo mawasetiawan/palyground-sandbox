@@ -17,3 +17,6 @@ Fixed stale 24,000-character Apply/Paste Properties limit. Shared 1,048,576-char
 
 ## r6 — bounded entry planning
 Resumable stage candidate search and A* (no repeated full restart per tick). Cooperative 6ms aggregate planning budget per host tick, up to 3ms per slice; one atomic collision check may overrun. Pose tolerances, stage failure retry delay 650ms, route failure retry 750ms, path blocked retry 250ms, timeout event and 1200ms cooldown. Actual movement and transfer clearance unchanged. Project and nav-edge timing metrics added. Transformed syntax passed; regression fixture pending. Pending ACC.
+
+## r7 — catch-up frame budget and final transfer retry
+Entry planning capped cooperatively at 8ms per advanceWorld invocation, including multiple catch-up physics ticks (and 6ms per tick, 3ms per slice). One atomic geometry check can overrun. Both flat and GIS stage searches now validate transfer to authored seat; blocked final transfer triggers stage replan cooldown, rather than probing the same path every tick. Syntax validated; regression checks follow.

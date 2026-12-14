@@ -60,7 +60,7 @@ function walkVehicleApproach(w,p,o,d,row,q,c,collider,floor,dt,now){
   if(now<(state.stageRetry||0)){approachBlockedIntent(p,q);return false}
   if(!state.stageSearch){const ground=terrain?project(q):q;if(ground&&authored.y<ground.y)authored={...authored,y:ground.y};const center=vehicleCenter(o,constraintPivot(w,id,o,d)),shape=constraintShape(w,id,o),extent=shape?Math.hypot(shape.max[0]-shape.min[0],shape.max[2]-shape.min[2]):scaledVehiclePossession(d,row).radius*2;
    state.stagePose={x:o.x,y:o.y,z:o.z,angle:o.angle,terrainPitch:o.terrainPitch,terrainRoll:o.terrainRoll};
-   if(!terrain&&safe(q)&&supported(q))state.stagePlan={stage:q,via:q};else state.stageSearch=createEntryStageSearch(authored,center,o.angle||0,extent,r,seat)
+   state.stageSearch=createEntryStageSearch(authored,center,o.angle||0,extent,r,seat)
   }
   if(!state.stagePlan){const t=entryTraceScope()?performance.now():null,result=entryPlanningSlice(w,canWork=>stepEntryStageSearch(state.stageSearch,terrain?project:v=>({...v,y:here().y}),v=>safe(v)&&(terrain||supported(v)),(a,b)=>transferClear(w,p,a,b,c,collider,id),canWork));if(t!==null)entryMetric('stage',performance.now()-t,result.status==='missing');
    if(result.status==='yield'){if(entryTraceScope())entryMetric('budget-yield');approachBlockedIntent(p,q);return false}
@@ -118,7 +118,7 @@ function stepPossessionImpl(w,id,p,inp,actions,c,dt,now,collider,floor,fresh){
   if(vehicle){
    // Navigation includes the reserved chassis. Only phase 'enter' may exclude it.
    const arrived=walkVehicleApproach(w,p,o,d,row,q,c,collider,floor,dt,now);
-   const marker=enterApproach.get(p)||q;if(arrived&&transferClear(w,p,p,marker,c,collider,s.itemId)&&transferClear(w,p,marker,point('seat'),c,collider,s.itemId)){approachProgress.delete(p);phase(p,'enter',now);const via=enterApproach.get(p);if(via&&distance(p,via)>.025){s.enterStaging=true;p.action='move'}else enterApproach.delete(p)}
+   const marker=enterApproach.get(p)||q;let entryClear=false;if(arrived){const state=approachRoutes.get(p);if(!state||now>=(state.transferRetry||0)){const result=entryPlanningSlice(w,canWork=>{if(!canWork())return {status:'yield'};return {status:transferClear(w,p,p,marker,c,collider,s.itemId)&&transferClear(w,p,marker,point('seat'),c,collider,s.itemId)?'ready':'missing'}});entryClear=result.status==='ready';if(result.status==='missing'&&state){state.transferRetry=now+400;state.stageRetry=now+400;state.stagePlan=null;state.stageSearch=null;state.path=null;state.pathSearch=null;state.goal=null;enterApproach.delete(p);if(entryTraceActive())entryEvent(p,'blocked')}}}if(arrived&&entryClear){approachProgress.delete(p);phase(p,'enter',now);const via=enterApproach.get(p);if(via&&distance(p,via)>.025){s.enterStaging=true;p.action='move'}else enterApproach.delete(p)}
    else {const old=approachProgress.get(p);if(!old||distance(old,p)>.08)approachProgress.set(p,{x:p.x,y:p.y,z:p.z,at:now});else if(now-old.at>Math.min(6500,Math.max(3000,d.approachTimeout*1000))){if(entryTraceActive())entryEvent(p,'timeout');releasePossession(w,id,p,c,collider,true);p.cooldown=Math.max(p.cooldown||0,now+1200);return true}if(elapsed>d.approachTimeout){if(entryTraceActive())entryEvent(p,'timeout');releasePossession(w,id,p,c,collider,true);p.cooldown=Math.max(p.cooldown||0,now+1200)}}
    return true
   }

@@ -1,17 +1,17 @@
 import {detectJunctions,junctionRadius,junctionExtent} from './road-junctions.mjs?v=0.4.21';
 import {gisSettings,smoothGISRoad,gisRoadProfile,gradedTerrain} from './gis-surface-policy.mjs?v=0.4.20';
-import {bounds,clipPath,polygonTriangles,heightAt} from './world-gis.mjs?v=0.4.17';
-export const GIS_MAX_BYTES=4*1024*1024;
-export const GIS_MAX_ROADS=6000;
-export const GIS_MAX_BUILDINGS=12000;
+import {bounds,clipPath,polygonTriangles,heightAt,GIS_MAX_SIZE} from './world-gis.mjs?v=0.4.17';
+export const GIS_MAX_BYTES=16*1024*1024;
+export const GIS_MAX_ROADS=24000;
+export const GIS_MAX_BUILDINGS=48000;
 export function normalizeGISRef(ref){
- if(!ref||ref.version!==1||!['local','github'].includes(ref.source)||!/^[a-f0-9]{64}$/.test(ref.hash)||!Number.isFinite(ref.size)||ref.size<12||ref.size>1000)throw Error('Invalid GIS dataset reference.');
+ if(!ref||ref.version!==1||!['local','github'].includes(ref.source)||!/^[a-f0-9]{64}$/.test(ref.hash)||!Number.isFinite(ref.size)||ref.size<12||ref.size>GIS_MAX_SIZE)throw Error('Invalid GIS dataset reference.');
  return {version:1,source:ref.source,hash:ref.hash,size:ref.size}
 }
 export function normalizeDataset(raw){
  if(raw?.schema!=='roundbox.gis/2')throw Error('Invalid GIS dataset schema');
  const g=raw.gis,roads=raw.roads;
- if(!g||g.version!==1||![17,33,65].includes(g.n)||!Number.isFinite(g.base))throw Error('Invalid GIS grid.');
+ if(!g||g.version!==1||![17,33,65,129,257].includes(g.n)||!Number.isFinite(g.base))throw Error('Invalid GIS grid.');
  bounds(g.lat,g.lon,g.size);
  if(!Array.isArray(g.heights)||g.heights.length!==g.n*g.n||g.heights.some(v=>!Number.isInteger(v)||v<0||v>100000))throw Error('Invalid GIS heights.');
  if(!Array.isArray(roads)||roads.length>GIS_MAX_ROADS||!Array.isArray(g.buildings)||g.buildings.length>GIS_MAX_BUILDINGS)throw Error('GIS dataset too dense; reduce arena size.');
@@ -22,7 +22,7 @@ export function normalizeDataset(raw){
 }
 export function captureDataset(capture){return normalizeDataset({schema:'roundbox.gis/2',gis:capture.gis,roads:capture.roads})}
 export function chunkPlan(dataset,options,overrides={},seamless=false){
- const raw=dataset.gis,g=options?gradedTerrain(raw,dataset.roads,options):raw,n=g.n-1,div=Math.max(g.size>500?4:g.size>250?2:1,seamless?Math.ceil(n/128):1),cells=n/div,size=g.size/div,h=g.size/2,out=[];
+ const raw=dataset.gis,g=options?gradedTerrain(raw,dataset.roads,options):raw,n=g.n-1,div=Math.max(g.size>500?4:g.size>250?2:1,seamless?Math.ceil(n/128):1,g.size>1000?Math.min(n/4,2**Math.ceil(Math.log2(g.size/400))):1),cells=n/div,size=g.size/div,h=g.size/2,out=[];
  for(let z=0;z<div;z++)for(let x=0;x<div;x++)out.push({id:x+'_'+z,x:x*cells,z:z*cells,cells,minX:-h+x*size,minZ:-h+z*size,maxX:-h+(x+1)*size,maxZ:-h+(z+1)*size,roads:[],buildings:[]});
  const coord=v=>Math.max(0,Math.min(div-1,Math.floor((v+h)/size)));
  const settings=options?gisSettings(options):null,nodes=settings?detectJunctions(dataset.roads.map(r=>({...r,road:gisRoadProfile(r.road,settings)})),{terrain:true}):[];out.junctions=nodes;const fixed=new Set(nodes.map(n=>Math.round(n.position[0]*10)+','+Math.round(n.position[2]*10)));for(const raw of dataset.roads){const r=settings?{...raw,road:gisRoadProfile(raw.road,settings),points:smoothGISRoad(raw.points,dataset.gis,settings,fixed)}:raw;

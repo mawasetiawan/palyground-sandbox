@@ -1,8 +1,9 @@
 // GIS capture: local meter coordinates, north = -Z. No external service at runtime.
 const R=6378137,rad=Math.PI/180,round=v=>Math.round(v*100)/100,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export const GIS_GRID=17;
+export const GIS_MAX_SIZE=10000;
 export function bounds(lat,lon,size){
- if(![lat,lon,size].every(Number.isFinite)||Math.abs(lat)>80||Math.abs(lon)>179.9||size<12||size>1000)throw Error('GIS supports latitudes ±80°, longitude ±179.9°, arena 12–1000 m.');
+ if(![lat,lon,size].every(Number.isFinite)||Math.abs(lat)>80||Math.abs(lon)>179.9||size<12||size>GIS_MAX_SIZE)throw Error('GIS supports latitudes ±80°, longitude ±179.9°, arena 12–10000 m.');
  const dy=size/2/R/rad,dx=dy/Math.cos(lat*rad);return [lat-dy,lon-dx,lat+dy,lon+dx]
 }
 export function localPoint(lat,lon,centerLat,centerLon){return [round((lon-centerLon)*rad*R*Math.cos(centerLat*rad)),round((centerLat-lat)*rad*R)]}
@@ -123,13 +124,13 @@ export async function fetchOSMWays(query,{signal,onProgress=()=>{},request=globa
 }
 export async function captureGIS(lat,lon,size,signal,onProgress=()=>{},{stream=false,osmText}={}){
  const b=bounds(lat,lon,size),query='[out:json][timeout:20];(way["highway"]('+b.join(',')+');way["building"]('+b.join(',')+'););out geom;';
- const maxElements=stream?20000:5000;const osm=osmText!==undefined?decodeOSM(osmText,{maxElements}):await fetchOSMWays(query,{signal,onProgress,maxElements,providers:osmProviders(lat,lon)});
+ const maxElements=stream?(size>1000?60000:20000):5000;const osm=osmText!==undefined?decodeOSM(osmText,{maxElements}):await fetchOSMWays(query,{signal,onProgress,maxElements,providers:osmProviders(lat,lon)});
  onProgress('OSM data received. Loading elevation tiles…');
- const n=stream?(size>500?65:size>250?33:17):GIS_GRID,zoom=13,tiles=new Map();
+ const n=stream?(size>5000?257:size>2000?129:size>500?65:size>250?33:17):GIS_GRID,zoom=13,tiles=new Map();
  async function tile(tx,ty){const key=tx+'/'+ty;if(!tiles.has(key))tiles.set(key,(async()=>{const r=await fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+zoom+'/'+key+'.png',{signal});if(!r.ok)throw Error('DEM HTTP '+r.status);const bitmap=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none'});try{const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0);return ctx.getImageData(0,0,256,256).data}finally{bitmap.close()}})());return tiles.get(key)}
  async function pixel(x,y){const tx=Math.floor(x/256),ty=Math.floor(y/256),p=await tile(tx,ty),i=((y-ty*256)*256+x-tx*256)*4;if(p[i+3]!==255)throw Error('Missing DEM sample');return p[i]*256+p[i+1]+p[i+2]/256-32768}
  async function elevation(lat,lon){const [X,Y]=mercator(lat,lon,zoom).map(v=>v-.5),x=Math.floor(X),y=Math.floor(Y),u=X-x,v=Y-y;const [a,b,c,d]=await Promise.all([pixel(x,y),pixel(x+1,y),pixel(x,y+1),pixel(x+1,y+1)]);return a*(1-u)*(1-v)+b*u*(1-v)+c*(1-u)*v+d*u*v}
- const absolute=await Promise.all(Array.from({length:n*n},(_,i)=>elevation(...worldPoint((i%n/(n-1)-.5)*size,(Math.floor(i/n)/(n-1)-.5)*size,lat,lon))));
- const base=Math.floor(Math.min(...absolute)*10)/10,g={version:1,lat,lon,size,n,base,heights:absolute.map(v=>Math.max(0,Math.round((v-base)*10))),buildings:[]};
+ const absolute=[];for(let start=0;start<n*n;start+=256){if(signal?.aborted)throw abortError();const batch=await Promise.all(Array.from({length:Math.min(256,n*n-start)},(_,k)=>{const i=start+k;return elevation(...worldPoint((i%n/(n-1)-.5)*size,(Math.floor(i/n)/(n-1)-.5)*size,lat,lon))}));for(const v of batch)absolute.push(v);if(start%8192===0)onProgress('Elevation samples '+absolute.length+'/'+n*n)}
+ const base=Math.floor(absolute.reduce((m,v)=>Math.min(m,v),Infinity)*10)/10,g={version:1,lat,lon,size,n,base,heights:absolute.map(v=>Math.max(0,Math.round((v-base)*10))),buildings:[]};
  const result=convertOSM(osm.elements,g);g.buildings=result.buildings;return {gis:stream?g:normalizeGIS(g,size),roads:result.roads,warnings:result.warnings}
 }

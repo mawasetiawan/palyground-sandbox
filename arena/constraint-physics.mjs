@@ -27,8 +27,21 @@ export function obstacleCollider(w,c,base,exclude=null,only=null){const rows=[];
 export function constraintPoseSignature(w){return JSON.stringify(Object.entries(w.items||{}).filter(([,o])=>physical(o)).map(([id,o])=>[id,o.x,o.y||0,o.z,o.angle||0,o.terrainPitch||0,o.terrainRoll||0]))}
 function hitsPawn(w,id,o,p,c,shape=constraintShape(w,id,o)){const r=actorRadius(p,c),h=actorHeight(p,c),d=scaledVehiclePossession(itemDefinition(w,o,c).possession,itemActor(w,o.actorId));if(shape?.type==='exact')return exactTouchesPawn(shape,xyz(o),p,r,h);if(shape)return itemTouchesActor(shape,xyz(o),p,r,h,-.001);return (p.y||0)<(o.y||0)+Math.max(2*d.radius,d.height)&&(p.y||0)+h>(o.y||0)&&Math.hypot(p.x-o.x,p.z-o.z)<d.radius+r-.001}
 export function pawnObstacle(w,p,c,exclude=null){return Object.entries(w.items||{}).some(([id,o])=>id!==exclude&&physical(o)&&hitsPawn(w,id,o,p,c))}
-function pathFraction(w,start,end,c,exclude=null){const obstacles=Object.entries(w.items||{}).filter(([id,o])=>id!==exclude&&physical(o));if(!obstacles.length)return 1;const dx=end.x-start.x,dy=(end.y||0)-(start.y||0),dz=end.z-start.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/Math.max(.04,actorRadius(start,c)*.35))),initial=new Map(obstacles.map(([id,o])=>[id,hitsPawn(w,id,o,start,c)]));
- for(let i=1;i<=n;i++){const t=i/n,q={x:start.x+dx*t,y:(start.y||0)+dy*t,z:start.z+dz*t,actorScale:start.actorScale,prone:start.prone};for(const [id,o] of obstacles)if(hitsPawn(w,id,o,q,c)&&(!initial.get(id)||Math.hypot(q.x-o.x,q.z-o.z)<Math.hypot(start.x-o.x,start.z-o.z)-.00001))return (i-1)/n}return 1}
+// Conservative swept capsule bounds reject distant chassis before expensive narrow-phase samples.
+function pathFraction(w,start,end,c,exclude=null){
+ const radius=actorRadius(start,c),height=actorHeight(start,c),dx=end.x-start.x,dy=(end.y||0)-(start.y||0),dz=end.z-start.z;
+ const min=[Math.min(start.x,end.x)-radius,Math.min(start.y||0,end.y||0),Math.min(start.z,end.z)-radius],max=[Math.max(start.x,end.x)+radius,Math.max(start.y||0,end.y||0)+height,Math.max(start.z,end.z)+radius],obstacles=[];
+ for(const [id,o] of Object.entries(w.items||{})){
+  if(id===exclude||!physical(o))continue;
+  const shape=constraintShape(w,id,o),origin=xyz(o),d=shape?null:scaledVehiclePossession(itemDefinition(w,o,c).possession,itemActor(w,o.actorId)),lo=shape?.min||(d?[-d.radius,0,-d.radius]:null),hi=shape?.max||(d?[d.radius,Math.max(2*d.radius,d.height),d.radius]:null);
+  if(lo&&hi&&lo.every(Number.isFinite)&&hi.every(Number.isFinite)&&min.some((v,i)=>v>origin[i]+hi[i]+.01||max[i]<origin[i]+lo[i]-.01))continue;
+  const touches=p=>shape?.type==='exact'?exactTouchesPawn(shape,origin,p,radius,height):shape?itemTouchesActor(shape,origin,p,radius,height,-.001):(p.y||0)<origin[1]+Math.max(2*d.radius,d.height)&&(p.y||0)+height>origin[1]&&Math.hypot(p.x-origin[0],p.z-origin[2])<d.radius+radius-.001;
+  obstacles.push({o,touches,initial:touches(start)})
+ }
+ if(!obstacles.length)return 1;
+ const n=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/Math.max(.04,radius*.35)));
+ for(let i=1;i<=n;i++){const t=i/n,q={x:start.x+dx*t,y:(start.y||0)+dy*t,z:start.z+dz*t,actorScale:start.actorScale,prone:start.prone};for(const {o,touches,initial} of obstacles)if(touches(q)&&(!initial||Math.hypot(q.x-o.x,q.z-o.z)<Math.hypot(start.x-o.x,start.z-o.z)-.00001))return (i-1)/n}return 1
+}
 export function constraintProbe(w,p,x,z,c,distance=1.15){return pathFraction(w,p,{x:p.x+x*distance,y:p.y||0,z:p.z+z*distance},c)}
 export function blockPawnChassis(w,p,prior,c,exclude=null){const f=pathFraction(w,{...prior,y:prior.y??p.y,actorScale:p.actorScale,prone:p.prone},p,c,exclude);if(f>=1)return false;p.x=prior.x+(p.x-prior.x)*f;p.z=prior.z+(p.z-prior.z)*f;p.y=(prior.y??p.y)+((p.y||0)-(prior.y??p.y))*f;return true}
 function withinArena(q,shape,d,c){const half=c.arena/2;return shape?q.x+shape.min[0]>=-half&&q.x+shape.max[0]<=half&&q.z+shape.min[2]>=-half&&q.z+shape.max[2]<=half:Math.abs(q.x)<=half-d.radius&&Math.abs(q.z)<=half-d.radius}

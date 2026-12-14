@@ -23,6 +23,28 @@ export function smoothGISRoad(points,g,raw,fixed=new Set()){const c=gisSettings(
  rounded.push(p.at(-1));const out=[];for(let i=0;i<rounded.length-1;i++){const a=rounded[i],b=rounded[i+1],n=Math.max(1,Math.ceil(distance(a,b)/c.sampleSpacing));for(let j=0;j<n;j++){const v=mix(a,b,j/n);out.push([v[0],heightAt(g,v[0],v[2]),v[2]])}}const last=rounded.at(-1);out.push([last[0],heightAt(g,last[0],last[2]),last[2]]);return out
 }
 const EPS=1e-8;
+const preparedRoadsCache=new WeakMap();
+export function prepareGISRoads(raw,roads,settings){
+ const c=gisSettings(settings),key=JSON.stringify([c.roadWidth,c.roadLimits,c.roadLayerOrder,c.roadStyles,c.smoothing,c.sampleSpacing,c.classifyRoads]),old=preparedRoadsCache.get(raw);if(old?.roads===roads&&old.key===key)return old.value;
+ const source=roads.map(r=>({...r,road:gisRoadProfile(r.road,c)})),original=detectJunctions(source,{terrain:true}),by=new Map(),fixed=new Set();
+ for(const j of original){fixed.add(Math.round(j.position[0]*10)+','+Math.round(j.position[2]*10));for(const id of new Set(j.arms.map(a=>a.road))){if(!by.has(id))by.set(id,[]);by.get(id).push(j.position)}}
+ const rows=source.map(r=>{const pts=[],nodes=by.get(r.id)||[];for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i],dx=b[0]-a[0],dz=b[2]-a[2],l=dx*dx+dz*dz;pts.push(a);if(l<1e-8)continue;const inside=[];for(const p of nodes){const t=((p[0]-a[0])*dx+(p[2]-a[2])*dz)/l;if(t>1e-5&&t<1-1e-5&&Math.hypot(p[0]-a[0]-dx*t,p[2]-a[2]-dz*t)<.015)inside.push({p,t})}inside.sort((a,b)=>a.t-b.t);for(const x of inside)pts.push(x.p)}pts.push(r.points.at(-1));
+ const p=smoothGISRoad(pts,raw,c,fixed),ys=p.map(v=>v[1]);for(let i=1;i<p.length-1;i++){if(fixed.has(Math.round(p[i][0]*10)+','+Math.round(p[i][2]*10)))continue;const a=p[i-1],b=p[i],d=p[i+1],t=distance(a,b)/Math.max(.001,distance(a,b)+distance(b,d));ys[i]=b[1]*.5+(a[1]+(d[1]-a[1])*t)*.5}return {...r,smooth:false,points:p.map((v,i)=>[v[0],ys[i],v[2]])}});
+ const nodes=detectJunctions(rows,{terrain:true}),value={rows,nodes};preparedRoadsCache.set(raw,{roads,key,value});return value
+}
+// Shared independent cross-section: centerline grade, no terrain crossfall.
+// Joined arms converge on the same local plane so the road surfaces meet in Y.
+function roadSurfaceField(raw,rows,nodes,pad,shoulder){
+ const bins=new Map(),cell=16,put=(box,obj)=>{for(let x=Math.floor(box[0]/cell);x<=Math.floor(box[2]/cell);x++)for(let z=Math.floor(box[1]/cell);z<=Math.floor(box[3]/cell);z++){const k=x+','+z;if(!bins.has(k))bins.set(k,[]);bins.get(k).push(obj)}},junctions=new Map();
+ for(const node of nodes){const through=junctionThrough(node),arms=node.arms,ids=new Set(arms.map(a=>a.road)),a=arms.find(a=>through.has(a.road))||arms.slice().sort((a,b)=>b.width-a.width||a.road.localeCompare(b.road))[0],x=node.position[0],z=node.position[2],core=Math.max(...arms.map(a=>a.width))/2+Math.max(2,pad),reach=core+Math.max(5,core),u=a.u,delta=2,y=heightAt(raw,x,z),slope=through.size?(heightAt(raw,x+u[0]*delta,z+u[1]*delta)-heightAt(raw,x-u[0]*delta,z-u[1]*delta))/(2*delta):0,obj={ids,through,x,z,core,reach,u,y,slope};for(let i=Math.floor((x-reach)/cell);i<=Math.floor((x+reach)/cell);i++)for(let j=Math.floor((z-reach)/cell);j<=Math.floor((z+reach)/cell);j++){const k=i+','+j;if(!junctions.has(k))junctions.set(k,[]);junctions.get(k).push(obj)}}
+ const blend=(id,x,z,y,js)=>{let best=null;for(const j of js){if(!j.ids.has(id))continue;const d=Math.hypot(x-j.x,z-j.z);if(d>=j.reach)continue;if(!best||d<best.d)best={j,d}}if(!best)return y;const {j,d}=best,t=clamp((j.reach-d)/(j.reach-j.core),0,1),w=t*t*(3-2*t),target=j.y+j.slope*((x-j.x)*j.u[0]+(z-j.z)*j.u[1]);return y+(target-y)*w};
+ for(const row of rows){const half=row.road.width/2,core=half+pad,reach=core+shoulder;for(let i=1;i<row.points.length;i++){const a=row.points[i-1],b=row.points[i],dx=b[0]-a[0],dz=b[2]-a[2],len2=dx*dx+dz*dz;if(len2<1e-8)continue;const seg={id:row.id,priority:row.road.layerPriority,a,b,dx,dz,len2,half,core,reach};put([Math.min(a[0],b[0])-reach,Math.min(a[2],b[2])-reach,Math.max(a[0],b[0])+reach,Math.max(a[2],b[2])+reach],seg)}}
+ const sample=(x,z,id=null,force=false)=>{const k=Math.floor(x/cell)+','+Math.floor(z/cell),js=junctions.get(k)||[];let best=null;
+ for(const s of bins.get(k)||[]){if(id&&s.id!==id)continue;const t=clamp(((x-s.a[0])*s.dx+(z-s.a[2])*s.dz)/s.len2,0,1),d=Math.hypot(x-s.a[0]-s.dx*t,z-s.a[2]-s.dz*t);if(d>s.reach&&!force)continue;let rank=(d<=s.core?8:0)+s.priority;for(const j of js)if(j.through.has(s.id)&&Math.hypot(x-j.x,z-j.z)<=j.reach){rank+=4;break}const score=d/Math.max(.5,s.half);if(best&&(rank<best.rank||rank===best.rank&&(score>best.score+1e-9||Math.abs(score-best.score)<=1e-9&&s.id>=best.id)))continue;const q=clamp((s.reach-d)/shoulder,0,1);best={id:s.id,rank,score,y:blend(s.id,x,z,s.a[1]+(s.b[1]-s.a[1])*t,js),weight:q*q*(3-2*q)}}
+ return best};
+ return {sample}
+}
+
 function clip(poly,fn){const out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],fa=fn(a),fb=fn(b),ina=fa>=-EPS,inb=fb>=-EPS;if(ina)out.push(a);if(ina!==inb){const t=fa/(fa-fb);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}return out}
 // Split every overlay triangle along actual DEM cell/diagonal boundaries, so the entire face
 // lies on the exact collision heightfield (not just its original vertices).
@@ -41,25 +63,14 @@ export function gradedTerrain(raw,roads,settings){
  const key=JSON.stringify([c.terrainResolution,c.roadShoulder,c.roadWidth,c.roadLimits,c.roadLayerOrder,c.roadStyles,c.smoothing,c.sampleSpacing,c.classifyRoads]),previous=gradedCache.get(raw);
  if(previous?.key===key&&previous.roads===roads)return previous.g;
  const n=Math.max(raw.n,c.terrainResolution),h=raw.size/2,step=raw.size/(n-1),pad=step*Math.SQRT2+.02,shoulder=c.roadShoulder+step;
- const source=roads.map(r=>({...r,road:gisRoadProfile(r.road,c)})),nodes=detectJunctions(source,{terrain:true}),fixed=new Set(nodes.map(j=>Math.round(j.position[0]*10)+','+Math.round(j.position[2]*10)));
- const rows=source.map(r=>({...r,points:smoothGISRoad(r.points,raw,c,fixed)})),heights=new Float64Array(n*n),best=new Float64Array(n*n).fill(Infinity),rank=new Int8Array(n*n).fill(-1),target=new Float64Array(n*n),weight=new Float32Array(n*n),ids=new Array(n*n);
- // Local through-road preference: priority only inside the junction neighbourhood.
- const bins=new Map(),cell=24;for(const j of nodes){const through=junctionThrough(j);if(!through.size)continue;const reach=Math.max(...j.arms.map(a=>a.width))*2+pad;for(let x=Math.floor((j.position[0]-reach)/cell);x<=Math.floor((j.position[0]+reach)/cell);x++)for(let z=Math.floor((j.position[2]-reach)/cell);z<=Math.floor((j.position[2]+reach)/cell);z++){const k=x+','+z;if(!bins.has(k))bins.set(k,[]);bins.get(k).push({j,through,reach})}}
- const trunk=(id,x,z)=>{for(const b of bins.get(Math.floor(x/cell)+','+Math.floor(z/cell))||[])if(b.through.has(id)&&Math.hypot(x-b.j.position[0],z-b.j.position[2])<=b.reach)return 4;return 0};
- for(let z=0;z<n;z++)for(let x=0;x<n;x++)heights[z*n+x]=heightAt(raw,x*step-h,z*step-h)*10;
- for(const row of rows){const half=row.road.width/2,core=half+pad,reach=core+shoulder;
-  for(let i=1;i<row.points.length;i++){const a=row.points[i-1],b=row.points[i],dx=b[0]-a[0],dz=b[2]-a[2],len2=dx*dx+dz*dz;if(len2<1e-8)continue;
-   const loX=Math.max(0,Math.floor((Math.min(a[0],b[0])-reach+h)/step)),hiX=Math.min(n-1,Math.ceil((Math.max(a[0],b[0])+reach+h)/step)),loZ=Math.max(0,Math.floor((Math.min(a[2],b[2])-reach+h)/step)),hiZ=Math.min(n-1,Math.ceil((Math.max(a[2],b[2])+reach+h)/step));
-   for(let iz=loZ;iz<=hiZ;iz++)for(let ix=loX;ix<=hiX;ix++){const x=ix*step-h,z=iz*step-h,t=clamp(((x-a[0])*dx+(z-a[2])*dz)/len2,0,1),dist=Math.hypot(x-a[0]-dx*t,z-a[2]-dz*t);if(dist>reach)continue;
-    const k=iz*n+ix,u=clamp((reach-dist)/shoulder,0,1),w=u*u*(3-2*u),p=(dist<=core?8:0)+row.road.layerPriority+trunk(row.id,x,z);
-    // Core always wins over a shoulder. Within the same road use closest segment.
-    const score=dist/Math.max(.5,half);if(p<rank[k]||p===rank[k]&&(score>best[k]+1e-8||Math.abs(score-best[k])<=1e-8&&row.id>=ids[k]))continue;
-    rank[k]=p;best[k]=score;target[k]=(a[1]+(b[1]-a[1])*t)*10;weight[k]=w;ids[k]=row.id;
-   }
-  }
- }
- for(let i=0;i<heights.length;i++)if(rank[i]>=0)heights[i]+=(target[i]-heights[i])*weight[i];
- const g={...raw,n,heights,roadGraded:true};gradedCache.set(raw,{key,roads,g});return g
+ const {rows,nodes}=prepareGISRoads(raw,roads,c),field=roadSurfaceField(raw,rows,nodes,pad,shoulder),heights=new Float64Array(n*n);
+ for(let z=0;z<n;z++)for(let x=0;x<n;x++){const X=x*step-h,Z=z*step-h,original=heightAt(raw,X,Z),v=field.sample(X,Z);heights[z*n+x]=(v?original+(v.y-original)*v.weight:original)*10}
+ const g={...raw,n,heights,roadGraded:true,roadSurface:field};gradedCache.set(raw,{key,roads,g});return g
+}
+export function projectGISRoad(vertices,g,id,limit=300000){
+ if(!g.roadSurface)return drapeGIS(vertices,g,limit);
+ const base=id.replace(/_c(?:junction|\d+_\d+_\d+)$/,'');
+ return drapeGIS(vertices,g,limit).map(([x,y,z])=>[x,g.roadSurface.sample(x,z,base,true)?.y??g.roadSurface.sample(x,z)?.y??y,z])
 }
 
 export function rememberGISTerrain(hash,g,roads=[]){terrains.delete(hash);terrains.set(hash,{gis:g,roads});while(terrains.size>4)terrains.delete(terrains.keys().next().value)}

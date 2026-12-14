@@ -1,3 +1,4 @@
+import {nearbyRouteRows} from './openworld-runtime-policy.mjs?v=0.4.44';
 import {normalizeActorPosition} from './actor-position-limits.mjs?v=0.4.41';
 import {cachedGIS} from './world-gis-store.mjs?v=0.4.20';
 import {gisRouteRow,gisRoadProfile,storedGISSettings,gradedTerrain} from './gis-surface-policy.mjs?v=0.4.27';
@@ -129,6 +130,8 @@ function generatedTrafficRoads(dataset,settings,key){
  const result={key,rows,g};datasetRouteCache.set(dataset,result);return result
 }
 export function trafficRouteRows(layout){if(!layout)return [];const dataset=cachedGIS(layout.gisRef),old=gisRouteCache.get(layout),authored=layout.actors.filter(r=>r.type==='route'),signature=JSON.stringify(authored),key=JSON.stringify(layout.gisSettings||{});if(old&&old.dataset===dataset&&old.key===key&&old.signature===signature&&old.inline===layout.gis)return old.rows;const shared=generatedTrafficRoads(dataset,layout.gisSettings,key),g=shared.g||layout.gis||null,rows=[...authored.map(r=>g?{...r,gisTerrain:g}:r),...shared.rows];gisRouteCache.set(layout,{dataset,key,signature,inline:layout.gis,rows});return rows}
+const trafficLookupCache=new WeakMap();
+export function trafficRowsNear(layout,p,routeId='',radius=8){return nearbyRouteRows(trafficRouteRows(layout),p,routeId,radius,trafficLookupCache)}
 export function routeTrafficPaths(row){const paths=trafficPaths(routeSamples(row,true),row.closed,row.traffic,row.road);if(row.gisTerrain){const drape=points=>points.map(([x,y,z])=>[x,row.id.startsWith('gisroad_')?heightAt(row.gisTerrain,x,z):Math.max(y,heightAt(row.gisTerrain,x,z)),z]);paths.vehicle=drape(paths.vehicle);paths.vehicleLanes=paths.vehicleLanes.map(l=>({...l,points:drape(l.points)}));paths.pedestrian=paths.pedestrian.map(drape)}return paths}
 export function vehicleSpawnSources(layout,c={}){const rows=[];for(const a of layout?.actors||[]){const d=effectiveItemDefinition(layout,a,c);if(d?.kind==='constraint'&&d.possession?.preset==='vehicle')rows.push({key:'actor:'+a.id,name:a.name+' (instance)',row:a,def:d})}for(const d of layout?.definitions||[])if(d.kind==='constraint'&&d.possession?.preset==='vehicle')rows.push({key:'def:'+d.id,name:d.name+' (definition)',row:null,def:d});return rows}
 export function runtimeItemActors(layout,c={}){if(!layout)return [];const rows=layout.actors.filter(a=>a.type==='item'),used=new Set(layout.actors.map(a=>a.id)),sources=vehicleSpawnSources(layout,c),plans=[],terrain=layoutTerrain(layout),edge=(c.arena??layout.gisRef?.size??layout.gis?.size??22)/2-(c.playerRadius??.38);let total=0;

@@ -1,5 +1,5 @@
 import {heightAt} from './world-gis.mjs?v=0.4.16';
-import {exitMomentum} from './vehicle-exit-policy.mjs?v=0.4.26';
+import {exitMomentum,findVehicleExit} from './vehicle-exit-policy.mjs?v=0.4.26';
 import {applyDriveAssist,resetDriveAssist} from './drive-assist.mjs?v=0.4.22';
 import {terrainPose,vehicleTerrainFloor} from './vehicle-terrain-pose.mjs?v=0.4.22';
 import {worldTerrain,terrainSupport} from './gis-surface-policy.mjs?v=0.4.20';
@@ -15,7 +15,7 @@ import {vehicleStyle} from './input-gestures.mjs?v=0.3.95';
 import {vehicleMotion,vehicleContact,resetVehicleDynamics} from './vehicle-dynamics.mjs?v=0.3.95';
 import {blockPawnChassis as blockDynamicPawn,pawnObstacle,moveConstraint,constraintPivot,constraintShape} from './constraint-physics.mjs?v=0.3.93';
 import {localPoint,driveStep,angleDelta,approachValue,scaledVehiclePossession} from './possession-config.mjs?v=0.3.92';
-import {itemDefinition,itemActor,capturedLayout,trafficRouteRows} from './world-config.mjs?v=0.3.56';
+import {itemDefinition,itemActor,capturedLayout,trafficRouteRows,worldFloorEnabled} from './world-config.mjs?v=0.3.56';
 import {moveMeshCapsule,capsuleOverlap} from './mesh-collision.mjs?v=0.3.20';
 // Host is the sole owner of both sides of the association. No client-owned rigid body.
 const distance=(a,b)=>Math.hypot(a.x-b.x,(a.y||0)-(b.y||0),a.z-b.z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -29,7 +29,13 @@ function looseClear(w,q,c){return !Object.entries(w.items||{}).some(([id,o])=>o.
 function exitClear(w,p,q,c,collider){return freePoint(w,p,q,c,collider)&&looseClear(w,q,c)}
 const xyz=q=>[q.x,q.y||0,q.z],from=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)?{x:a[0],y:a[1],z:a[2]}:null;
 function transferClear(w,p,a,b,c,collider,exclude){const n=Math.max(1,Math.ceil(distance(a,b)/Math.max(.035,c.playerRadius*.3)));if(n>600)return false;for(let i=1;i<=n;i++){const t=i/n,q={x:a.x+(b.x-a.x)*t,y:(a.y||0)+(b.y-(a.y||0))*t,z:a.z+(b.z-a.z)*t};if(!freePoint(w,p,q,c,collider,exclude)||!looseClear(w,q,c))return false}return true}
-export function vehicleExitPoint(w,p,o,d,row,c,collider,floor){return localPoint(o,row,d.exit)}
+export function vehicleExitPoint(w,p,o,d,row,c,collider,floor=worldFloorEnabled(w),requirePath=false){
+ const marker=localPoint(o,row,d.exit),seat=localPoint(o,row,d.seat),id=p.possession?.itemId,shape=constraintShape(w,id,o),scaled=scaledVehiclePossession(d,row),r=c.playerRadius,terrain=worldTerrain(w),center=vehicleCenter(o,constraintPivot(w,id,o,d)),extent=shape?Math.hypot(shape.max[0]-shape.min[0],shape.max[2]-shape.min[2]):scaled.radius*2;
+ const accept=v=>{let q={...v};if(terrain&&Math.abs(q.x)<=terrain.size/2&&Math.abs(q.z)<=terrain.size/2)q.y=Math.max(q.y,heightAt(terrain,q.x,q.z));else if(floor)q.y=Math.max(0,q.y);
+ const valid=a=>exitClear(w,p,a,c,collider)&&(!requirePath||transferClear(w,p,seat,a,c,collider,id));if(valid(q))return q;
+ if(collider)for(const dy of [.025,.06,.12,.24]){const up={...q,y:q.y+dy};if(valid(up))return up}return null};
+ return findVehicleExit(marker,center,o.angle,extent+r*2+1,Math.max(.1,r*.5),accept)
+}
 const exactExitTimes=new WeakMap();
 export function exactVehicleExitThisTick(p,now){return exactExitTimes.get(p)===now}
 function stopVehicle(o){resetDriveAssist(o);Object.assign(o,{driveSpeed:0,steer:0,vx:0,vy:0,vz:0,assistHeld:false,assistActive:false});resetVehicleDynamics(o)}
@@ -70,7 +76,7 @@ export function releasePossession(w,id,p,c,collider=null,forced=true,abandon=fal
  const s=p.possession;if(!s)return true;const o=w.items[s.itemId];let momentum=null;const keepAction=p.action==='hit_reaction'||p.action==='death';
  if(o?.useBy===id){const d=itemDefinition(w,o,c).possession,row=itemActor(w,o.actorId);
  if(d.preset==='vehicle'){
-  const normalExit=!forced&&s.phase==='exit';if(normalExit){momentum=from(s.exitVelocity);o.exitBraking=Math.hypot(o.vx||0,o.vz||0)>.02||o.grounded===false||Math.abs(o.vy||0)>.02;o.assistHeld=o.assistActive=false}else {stopVehicle(o);delete o.exitBraking}if(s.phase!=='approach'){const q=vehicleExitPoint(w,p,o,d,row,c,collider);pose(p,q);p.angle=(o.angle||0)+d.facing*Math.PI/180;exactExitTimes.set(p,w.at||0);p.teleportSeq=(p.teleportSeq||0)+1}
+  const normalExit=!forced&&s.phase==='exit';if(normalExit){momentum=from(s.exitVelocity);o.exitBraking=Math.hypot(o.vx||0,o.vz||0)>.02||o.grounded===false||Math.abs(o.vy||0)>.02;o.assistHeld=o.assistActive=false}else {stopVehicle(o);delete o.exitBraking}if(s.phase!=='approach'){const q=from(s.exitTarget)||vehicleExitPoint(w,p,o,d,row,c,collider)||((from(s.safe)&&exitClear(w,p,from(s.safe),c,collider))?from(s.safe):localPoint(o,row,d.exit));pose(p,q);p.angle=(o.angle||0)+d.facing*Math.PI/180;exactExitTimes.set(p,w.at||0);p.teleportSeq=(p.teleportSeq||0)+1}
  }else if(forced&&(s.phase!=='approach'||!freePoint(w,p,p,c,collider))){const exit=localPoint(o,row,d.exit),safe=from(s.safe);if(freePoint(w,p,exit,c,collider))pose(p,exit);else if(safe&&freePoint(w,p,safe,c,collider))pose(p,safe)}
  Object.assign(o,{state:'ground',useBy:'',...(o.trafficRoute?{trafficResumeAt:(w.at||0)+2500,trafficActive:false,trafficLOD:2}:{})});if(d.preset!=='vehicle'||forced||!o.exitBraking){stopVehicle(o);delete o.exitBraking}if(d.preset==='vehicle')o.vehicleState=o.exitBraking?'braking':'idle'}
  approachRoutes.delete(p);enterApproach.delete(p);approachProgress.delete(p);delete p.possession;p.inputX=p.inputZ=0;p.vy=0;p.dashUntil=0;p.chargeAt=0;if(!keepAction){p.action='idle';p.actionUntil=0;p.actionSerial=(p.actionSerial||0)+1}p.grounded=!collider&&p.y<=.01;if(momentum)queueVehicleExitHit(w,id,momentum.x,momentum.z);return true
@@ -104,9 +110,11 @@ export function stepPossession(w,id,p,inp,actions,c,dt,now,collider,floor,fresh)
    // Brake through the normal chassis solver; transfer follows the moving seat and exit marker.
    const v=exitMomentum(o);if(v.speed>.02||Math.abs(o.driveSpeed||0)>.02||o.grounded===false)stepDrivenConstraint(w,s.itemId,o,d,row,{x:0,z:0,vehicleBrake:true,vehicleReverse:false,vehicleDriving:true,driveAssist:false},{},c,dt,now,collider,floor,p,id,false);
    else {o.driveSpeed=0;o.vx=o.vz=0;o.vehicleState='idle'}
-   const q=point('exit'),seat=point('seat'),movingExit=!!s.exitVelocity&&Math.hypot(s.exitVelocity[0],s.exitVelocity[2])>.02,a=movingExit?seat:from(s.exitFrom)||seat,target=exactExitBlend(a,q,elapsed/seconds);
-   if(!movingExit||transferClear(w,p,seat,target,c,collider,s.itemId))pose(p,target);else pose(p,seat);
-   if(elapsed>=seconds){if(movingExit&&(!exitClear(w,p,q,c,collider)||!transferClear(w,p,seat,q,c,collider,s.itemId))){pose(p,seat);if(elapsed>=seconds+d.approachTimeout){delete s.exitVelocity;delete s.exitFrom;phase(p,'active',now)}return true}pose(p,q);p.angle=(o.angle||0)+d.facing*Math.PI/180;releasePossession(w,id,p,c,collider,false)}return true
+   const seat=point('seat'),q=vehicleExitPoint(w,p,o,d,row,c,collider,floor,true),movingExit=!!s.exitVelocity&&Math.hypot(s.exitVelocity[0],s.exitVelocity[2])>.02;
+   if(!q){pose(p,seat);if(elapsed>=seconds+d.approachTimeout){delete s.exitVelocity;delete s.exitFrom;delete s.exitTarget;delete o.vehicleExitAt;delete o.vehicleExitDuration;phase(p,'active',now)}return true}
+   const a=movingExit?seat:from(s.exitFrom)||seat,target=exactExitBlend(a,q,elapsed/seconds);
+   if(transferClear(w,p,seat,target,c,collider,s.itemId))pose(p,target);
+   if(elapsed>=seconds){s.exitTarget=xyz(q);pose(p,q);p.angle=(o.angle||0)+d.facing*Math.PI/180;releasePossession(w,id,p,c,collider,false)}return true
   }
   const q=point(entering?'seat':'exit'),arrived=movePawn(w,p,q,c,collider,floor,dt,Math.max(d.approachSpeed,distance(p,q)/Math.max(.05,seconds-elapsed)),s.itemId,vehicle);
   if(arrived&&elapsed>=seconds){if(entering){if(vehicle&&(!freePoint(w,p,q,c,collider,s.itemId)||!looseClear(w,q,c)))return true;o.state='possessed';pose(p,q);p.angle=yaw;phase(p,'active',now)}else if(freePoint(w,p,q,c,collider)){pose(p,q);releasePossession(w,id,p,c,collider,false)}else {pose(p,point('seat'));phase(p,'active',now)}}

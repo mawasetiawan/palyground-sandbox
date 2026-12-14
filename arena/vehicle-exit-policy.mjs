@@ -1,5 +1,13 @@
 // Runtime only: no authored settings are changed.
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+export function findVehicleExit(marker,center,angle,reach,step,accept){
+ if(!marker||![marker.x,marker.y,marker.z].every(Number.isFinite))return null;
+ const direct=accept(marker);if(direct)return direct;
+ let dx=marker.x-center.x,dz=marker.z-center.z,n=Math.hypot(dx,dz);if(n<1e-5){dx=-Math.cos(angle||0);dz=Math.sin(angle||0);n=1}
+ const distance=Math.max(0,Math.min(120,reach)),stride=Math.max(.1,step);
+ for(let offset=stride;offset<=distance+1e-6;offset+=stride){const q=accept({x:marker.x+dx/n*offset,y:marker.y,z:marker.z+dz/n*offset});if(q)return q}
+ return null
+}
 export function exitMomentum(o){
  const x=Number.isFinite(o.vx)?o.vx:Number.isFinite(o.inertiaX)?o.inertiaX:Math.sin(o.angle||0)*(o.driveSpeed||0),z=Number.isFinite(o.vz)?o.vz:Number.isFinite(o.inertiaZ)?o.inertiaZ:Math.cos(o.angle||0)*(o.driveSpeed||0);
  return {x,z,speed:Math.hypot(x,z)}

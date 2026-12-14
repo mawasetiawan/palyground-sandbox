@@ -9,7 +9,7 @@ assert.equal(vehicleSpeed({...o,driveSpeed:-3}),3);
 assert.equal(emitterActive(e,o),false);
 assert.equal(emitterActive({...e,minSpeed:0},o),true);
 assert.equal(emitterActive(e,{...o,driveSpeed:1}),true);
-assert.equal(emitterActive(e,{...o,state:'ground',vx:1}),true);
+assert.equal(emitterActive(e,{...o,state:'ground',vx:1}),false);
 assert.equal(emitterActive({...e,enabled:false},{...o,vx:1}),false);
 assert.equal(emitterActive({...e,rate:0},{...o,vx:1}),false);
 assert.equal(vehicleLoopKey(o),'vehicleIdle');

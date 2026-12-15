@@ -1,7 +1,7 @@
 // Host-only companion state; no extra replicated fields or independent physics.
 export const ALLY_FIELDS=[['allyFollowDistance','Follow distance (m)',2.5,1.5,6,.25],['allyRoamRadius','Idle roam radius (m)',4,1,12,.5],['allyDefenseRadius','Defense radius (m)',14,4,30,1],['allyVehicle','Ride with leader',true]];
 export function normalizeAllySettings(raw={}){const out={};for(const [k,,d,min,max] of ALLY_FIELDS){const v=raw[k];out[k]=typeof d==='boolean'?typeof v==='boolean'?v:d:typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):d}return out}
-const memory=new WeakMap(),damageLog=new WeakMap(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),human=p=>!!p&&!p.aiSource&&p.actorType!=='npc'&&p.actorType!=='enemy';
+const memory=new WeakMap(),damageLog=new WeakMap(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),human=p=>!!p&&!p.aiSource&&p.actorType!=='npc'&&p.actorType!=='enemy'&&p.actorType!=='ally';
 const state=p=>{let s=memory.get(p);if(!s){s={leader:'',target:'',targetUntil:0,lastMove:0,goal:null,nextRoam:0,nextBoard:0,nextExit:0,side:1};memory.set(p,s)}return s};
 export function clearAlly(p){memory.delete(p);damageLog.delete(p)}
 export function recordAllyDamage(w,target,attacker,now){const p=w.players?.[target];if(p&&attacker!==target&&w.players?.[attacker])damageLog.set(p,{attacker,at:now})}

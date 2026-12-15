@@ -34,6 +34,6 @@ export function createBiomeSampler(g,raw,{roads=[],buildings=g?.buildings||[],ac
  const y=heightAt(g,x,z),dX=(heightAt(g,x+.6,z)-heightAt(g,x-.6,z))/1.2,dZ=(heightAt(g,x,z+.6)-heightAt(g,x,z-.6))/1.2,slope=Math.atan(Math.hypot(dX,dZ))*180/Math.PI;if(!Number.isFinite(y+slope)||slope>s.maxSlope)continue;
  const w=preferences[region.kind].map((v,j)=>pools[SPECIES[j]].length?v*s.weights[SPECIES[j]]*(SPECIES[j]==='rock'?1+slope/35:SPECIES[j]==='tree'?1-slope/90:1):0),sum=w.reduce((a,b)=>a+b,0);if(!sum)continue;let a=random(...tag,'species')*sum,k=0;for(;k<w.length-1;k++){a-=w[k];if(a<0)break}const kind=SPECIES[k],r=radius[kind]*s.spacing,foot=radius[kind];if(mask(x,z,foot))continue;
  const pool=pools[kind],path=pool[Math.min(pool.length-1,Math.floor(random(...tag,'asset')*pool.length))];out.push({id:tx+':'+tz+':'+i,x,y,z,kind,path,region:region.id,habitat:region.kind,r,foot,yaw:random(...tag,'yaw')*Math.PI*2,scale:.78+random(...tag,'scale')*.42,priority:random(...tag,'priority')})}
- cache.set(key,out);if(cache.size>160)cache.delete(cache.keys().next().value);return out}
+ cache.set(key,out);if(cache.size>512)cache.delete(cache.keys().next().value);return out}
  return {tile(tx,tz){const own=candidates(tx,tz),neighbours=[];for(let z=tz-1;z<=tz+1;z++)for(let x=tx-1;x<=tx+1;x++)neighbours.push(...candidates(x,z));return own.filter(a=>!neighbours.some(b=>b!==a&&(b.priority>a.priority||b.priority===a.priority&&b.id<a.id)&&Math.hypot(a.x-b.x,a.z-b.z)<Math.max(a.r,b.r,(a.foot+b.foot)*.72)))},settings:s}
 }

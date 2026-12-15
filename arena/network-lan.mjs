@@ -11,7 +11,7 @@ function gathered(pc){if(pc.iceGatheringState==='complete')return Promise.resolv
 export function createLanRoom({R,set,remove,onValue,room,uid,hostId,onInput,onWorld,onStatus=()=>{},clock=()=>Date.now(),Peer=globalThis.RTCPeerConnection}){
  const host=uid===hostId,peers=new Map(),retry=new Map();let disposed=false,members={},seq=0,clientWorldAt=-Infinity;
  const path=(id,key)=>R('lan/'+room+'/'+(host?id:uid)+'/'+key);
- const report=()=>onStatus({mode:host?(Array.from(peers.values()).some(ready)?'LAN hybrid':'Firebase'):freshDirect(clientWorldAt,clock())?'LAN direct':'Firebase',directPeers:host?Array.from(peers.values()).filter(ready).length:Number(freshDirect(clientWorldAt,clock()))});
+ const report=()=>{const directPeerIds=host?[...peers.values()].filter(p=>members[p.id]&&ready(p)).map(p=>p.id).sort():[];onStatus({mode:host?(directPeerIds.length?'LAN hybrid':'Firebase'):freshDirect(clientWorldAt,clock())?'LAN direct':'Firebase',directPeers:host?directPeerIds.length:Number(freshDirect(clientWorldAt,clock())),directPeerIds})};
  const ready=p=>!!p?.verified&&p.channel?.readyState==='open'&&freshDirect(p.ack,clock());
  function close(id){const p=peers.get(id);if(!p)return;peers.delete(id);p.dead=true;p.off?.();try{p.channel?.close();p.pc.close()}catch{}if(!host)clientWorldAt=-Infinity;report()}
  function send(p,value){if(!p?.verified||p.channel?.readyState!=='open'||p.channel.bufferedAmount>MAX_BUFFER)return false;const chunks=packDirect(value,++seq);if(!chunks)return false;try{for(const chunk of chunks)p.channel.send(chunk);return true}catch{return false}}

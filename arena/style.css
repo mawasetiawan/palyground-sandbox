@@ -1168,3 +1168,24 @@ dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
 #rb3-panel[data-type=dev] .rb3-vehicle-tuning-inherited{margin-left:20px;color:#a9b6c8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
 #rb3-panel[data-type=dev] .rb3-vehicle-tuning-value{padding-left:20px}
 #rb3-panel[data-type=dev] .rb3-vehicle-tuning-value .rb3-dev-field{margin:0}
+
+/* Minimal radio pill, controls only on hover, keyboard focus or tap. */
+.rb3-fm-radio{position:absolute;left:94%;bottom:10px;width:104px;pointer-events:auto;z-index:6;color:#fff;font:600 11px system-ui;white-space:normal;filter:none}
+.rb3-fm-radio[hidden]{display:none}
+.rb3-fm-pill,.rb3-fm-controls{box-sizing:border-box;width:100%;color:#f8f9fa;background:#252a34ed;border:1.5px solid #b8bec5;border-radius:10px;box-shadow:0 2px 5px #0005}
+.rb3-fm-pill{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 5px;font:800 14px system-ui;cursor:pointer}
+.rb3-fm-dot{width:6px;height:6px;border-radius:50%;background:#8f959e}
+.rb3-fm-radio[data-state=playing] .rb3-fm-dot{background:#ffdc55}
+.rb3-fm-radio[data-state=connecting] .rb3-fm-dot,.rb3-fm-radio[data-state=buffering] .rb3-fm-dot{background:#ffae32}
+.rb3-fm-radio[data-state=unavailable] .rb3-fm-dot,.rb3-fm-radio[data-state=tap-to-play] .rb3-fm-dot{background:#ef8b83}
+.rb3-fm-controls{display:none;position:absolute;bottom:100%;right:0;width:142px;padding:7px;gap:5px;border-bottom-left-radius:5px;border-bottom-right-radius:5px}
+.rb3-fm-radio:hover .rb3-fm-controls,.rb3-fm-radio:focus-within .rb3-fm-controls,.rb3-fm-radio.is-expanded .rb3-fm-controls{display:grid}
+.rb3-fm-row{display:flex;align-items:center;gap:4px;justify-content:space-between}
+.rb3-fm-caption{color:#ffdc55;font-size:10px;letter-spacing:.06em}
+.rb3-fm-button{border:1px solid #767d89;background:#30343e;color:#fff;border-radius:5px;min-width:27px;min-height:25px;padding:0 5px;font:800 16px system-ui;cursor:pointer}
+.rb3-fm-button.is-active{background:#ffdc55;color:#252a34;border-color:#ffe18a}
+.rb3-fm-station{font:800 12px system-ui}
+.rb3-fm-volume{width:100%;min-width:0;accent-color:#ffdc55;margin:0}
+.rb3-fm-volume-label{color:#ffdc55}
+.rb3-fm-status{font:10px/1.3 system-ui;color:#d5d9e0;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:480px){.rb3-fm-radio{left:auto;right:0;bottom:95%;width:92px}.rb3-fm-controls{width:132px}}

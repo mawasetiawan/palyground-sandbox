@@ -1,0 +1,7 @@
+{
+  "schema": "roundbox.animation-slot/1",
+  "slot": "vehicle_door_fl",
+  "glb": "assets/library/model/animation.vehicle_door_fl/297dafe6-40e5-49f6-b0ad-43f680f8609f-door_open_fl.glb",
+  "clip": "Animation",
+  "action": "door_open_fl"
+}

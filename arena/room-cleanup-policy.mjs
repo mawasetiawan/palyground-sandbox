@@ -1,0 +1,4 @@
+// Host-side eviction: no input is not evidence of disconnection.
+export const DISCONNECT_GRACE_MS=12000,HEARTBEAT_TTL_MS=16000;
+export function hasRoomPresence(presence,id,room,now){return Object.values(presence?.[id]||{}).some(p=>p?.room===room&&Number.isFinite(Number(p.at))&&now-Number(p.at)<HEARTBEAT_TTL_MS&&Number(p.at)<=now+10000)}
+export function createRoomCleanup(){const missing=new Map();return {reset(){missing.clear()},scan(members,presence,self,room,now,ready=true){if(!ready){missing.clear();return []}const out=[];for(const id of missing.keys())if(!members?.[id]||id===self)missing.delete(id);for(const id of Object.keys(members||{})){if(id===self)continue;if(hasRoomPresence(presence,id,room,now)){missing.delete(id);continue}if(!missing.has(id))missing.set(id,now);if(now-missing.get(id)>=DISCONNECT_GRACE_MS)out.push(id)}return out}}}

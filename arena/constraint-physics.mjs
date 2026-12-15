@@ -36,7 +36,7 @@ function hitsPawn(w,id,o,p,c,shape=constraintShape(w,id,o)){const r=actorRadius(
 export function pawnObstacle(w,p,c,exclude=null){return Object.entries(w.items||{}).some(([id,o])=>id!==exclude&&physical(o)&&hitsPawn(w,id,o,p,c))}
 // Conservative swept capsule bounds reject distant chassis before expensive narrow-phase samples.
 function pathFraction(w,start,end,c,exclude=null){
- const radius=actorRadius(start,c),height=actorHeight(start,c),dx=end.x-start.x,dy=(end.y||0)-(start.y||0),dz=end.z-start.z;
+ const radius=actorRadius(start,c),height=actorHeight(start,c),dx=end.x-start.x,dy=(end.y||0)-(start.y||0),dz=end.z-start.z;if(Math.hypot(dx,dy,dz)<1e-6)return 1;
  const min=[Math.min(start.x,end.x)-radius,Math.min(start.y||0,end.y||0),Math.min(start.z,end.z)-radius],max=[Math.max(start.x,end.x)+radius,Math.max(start.y||0,end.y||0)+height,Math.max(start.z,end.z)+radius],obstacles=[];
  for(const [id,o] of Object.entries(w.items||{})){
   if(id===exclude||!physical(o))continue;
@@ -47,7 +47,7 @@ function pathFraction(w,start,end,c,exclude=null){
  }
  if(!obstacles.length)return 1;
  const n=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/Math.max(.04,radius*.35)));
- for(let i=1;i<=n;i++){const t=i/n,q={x:start.x+dx*t,y:(start.y||0)+dy*t,z:start.z+dz*t,actorScale:start.actorScale,prone:start.prone};for(const {o,touches,initial} of obstacles)if(touches(q)&&(!initial||Math.hypot(q.x-o.x,q.z-o.z)<Math.hypot(start.x-o.x,start.z-o.z)-.00001))return (i-1)/n}return 1
+ const steps=Math.min(n,32);for(let i=1;i<=steps;i++){const t=i/n,q={x:start.x+dx*t,y:(start.y||0)+dy*t,z:start.z+dz*t,actorScale:start.actorScale,prone:start.prone};for(const {o,touches,initial} of obstacles)if(touches(q)&&(!initial||Math.hypot(q.x-o.x,q.z-o.z)<Math.hypot(start.x-o.x,start.z-o.z)-.00001))return (i-1)/n}return steps/n
 }
 export function constraintProbe(w,p,x,z,c,distance=1.15){return pathFraction(w,p,{x:p.x+x*distance,y:p.y||0,z:p.z+z*distance},c)}
 export function blockPawnChassis(w,p,prior,c,exclude=null){const f=pathFraction(w,{...prior,y:prior.y??p.y,actorScale:p.actorScale,prone:p.prone},p,c,exclude);if(f>=1)return false;p.x=prior.x+(p.x-prior.x)*f;p.z=prior.z+(p.z-prior.z)*f;p.y=(prior.y??p.y)+((p.y||0)-(prior.y??p.y))*f;return true}

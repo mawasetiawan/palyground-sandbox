@@ -14,4 +14,20 @@ export function platform(p,free){for(const w of [2.84,2.4,2,1.6,1.2,.9,.65,.45,.
 export function apron(p,outer,w,free){if(!w)return outer;for(const extra of [3,2,1,.5]){const a=offset(p,w+extra);if(validRing(outer,a)&&free(a))return a}return outer}
 // Fill runtime grid inside the entire pad; preserve vertices of triangles touching roads/other lots.
 export function grade(raw,rows,roadClear,otherClear){const n=raw.n,step=raw.size/(n-1),h=raw.size/2,guard=step*Math.SQRT2+.04,blend=Math.min(3,Math.max(step,.75));let H=null;
- for(const r of rows){const b=pad(bounds(r.platform),blend),lo=v=>clamp(Math.ceil((v+h)/step),0,n-1),hi=v=>clamp(Math.floor((v+h)/step),0,n-1);let cells=0;for(let z=lo(b[1]);z<=hi(b[3]);z++)for(let x=lo(b[0]);x<=hi(b[2]);x++){const q=[x*step-h,z*step-h],d=polygonDistance(r.platform,q);if(d>blend||!roadClear(q,guard)||!otherClear(r,q,guard))continue;const k=z*n+x,u=clamp(1-d/blend,0,1),v=raw.heights[k]+(Math.max(raw.heights[k],r.base*10)-raw.heights[k])*u*u*(3-2*u);if(v<=raw.heights[k]+EPS)continue;if(!H)H=Float64Array.from(raw.heights);H[k]=Math.max(H[k],v);cells++}r.mode=cells?'grid+platform':'local-platform'}return H||raw.heights}
+ for(const r of rows){const b=pad(bounds(r.maskOuter||r.platform),blend),lo=v=>clamp(Math.ceil((v+h)/step),0,n-1),hi=v=>clamp(Math.floor((v+h)/step),0,n-1);let cells=0;for(let z=lo(b[1]);z<=hi(b[3]);z++)for(let x=lo(b[0]);x<=hi(b[2]);x++){const q=[x*step-h,z*step-h],d=Math.min(polygonDistance(r.platform,q),...(r.patches||[]).map(p=>polygonDistance(p,q)));if(d>blend||!roadClear(q,guard)||!otherClear(r,q,guard))continue;const k=z*n+x,u=clamp(1-d/blend,0,1),v=raw.heights[k]+(Math.max(raw.heights[k],r.base*10)-raw.heights[k])*u*u*(3-2*u);if(v<=raw.heights[k]+EPS)continue;if(!H)H=Float64Array.from(raw.heights);H[k]=Math.max(H[k],v);cells++}r.mode=cells?'grid+platform':'local-platform'}return H||raw.heights}
+
+function ccw(p){return area(p)<0?p.slice().reverse():p.slice()}
+function cleanPoly(p){const out=[];for(const a of p)if(!out.length||Math.hypot(a[0]-out.at(-1)[0],a[1]-out.at(-1)[1])>1e-6)out.push(a);if(out.length>1&&Math.hypot(out[0][0]-out.at(-1)[0],out[0][1]-out.at(-1)[1])<1e-6)out.pop();return out.length>=3&&Math.abs(area(out))>1e-6?ccw(out):[]}
+function halfplane(p,a,b,positive){const out=[],side=q=>cross(a,b,q)*(positive?1:-1);for(let i=0;i<p.length;i++){const q=p[i],r=p[(i+1)%p.length],x=side(q),y=side(r),inside=x>=-EPS,next=y>=-EPS;if(inside)out.push(q);if(inside!==next){const t=x/(x-y);out.push([q[0]+(r[0]-q[0])*t,q[1]+(r[1]-q[1])*t])}}return cleanPoly(out)}
+function subtractConvex(p,clip){let rest=p,out=[];for(let i=0;i<clip.length&&rest.length;i++){const a=clip[i],b=clip[(i+1)%clip.length],outside=halfplane(rest,a,b,false);if(outside.length)out.push(outside);rest=halfplane(rest,a,b,true)}return out}
+function overlapBounds(a,b){return a[0]<=b[2]&&b[0]<=a[2]&&a[1]<=b[3]&&b[1]<=a[3]}
+// Only for impossible complete rings: subtract actual conflicting geometry, never a whole edge
+// because one sample point is obstructed. Every resulting polygon is convex.
+export function clippedSidewalk(p,blockers,limit,triangulate){
+ let outer=null;for(const w of [2.84,2.4,2,1.6,1.2,.9,.65,.45,.3,.2,.1]){const q=offset(p,w);if(validRing(p,q)){outer=q;break}}if(!outer)return {patches:[],outer:p};
+ const clipBox=[[-limit,-limit],[limit,-limit],[limit,limit],[-limit,limit]],work=[];
+ for(let i=0;i<p.length;i++){const j=(i+1)%p.length;for(const tri of [[p[i],p[j],outer[j]],[p[i],outer[j],outer[i]]]){let v=ccw(tri);for(let k=0;k<4&&v.length;k++)v=halfplane(v,clipBox[k],clipBox[(k+1)%4],true);if(v.length)work.push(v)}}
+ const clips=[];for(const b of blockers){const q=ccw(b);if(!overlapBounds(bounds(q),bounds(outer)))continue;let ts;try{ts=q.length===3?[[0,1,2]]:triangulate(q)}catch{continue}for(const t of ts){const tri=t.map(i=>q[i]);if(Math.abs(area(tri))<EPS)continue;const off=offset(ccw(tri),.04);clips.push({p:off,b:bounds(off)})}}
+ let pieces=work;for(const c of clips){const next=[];for(const v of pieces){if(!overlapBounds(bounds(v),c.b)||!conflict(v,c.p,0)){next.push(v);continue}next.push(...subtractConvex(v,c.p));if(next.length>1024)return {patches:[],outer:p,limited:true}}pieces=next;if(!pieces.length)break}
+ return {patches:pieces.filter(v=>Math.abs(area(v))>.005),outer};
+}

@@ -12,6 +12,8 @@ export function foundationExtras(plan,g){
  }
  for(const d of plan.doors){if(!d.accessible)continue;const [nx,,nz]=d.normal,tx=-nz,tz=nx,w=d.clearWidth/2,entry=d.position,run=Math.min(.45,(plan.sidewalkWidth||0)*.65),outer=[entry[0]+nx*run,Y+.18,entry[2]+nz*run];const a=[outer[0]+tx*w,outer[1]+.015,outer[2]+tz*w],b=[outer[0]-tx*w,outer[1]+.015,outer[2]-tz*w],c=[entry[0]-tx*w,entry[1],entry[2]-tz*w],e=[entry[0]+tx*w,entry[1],entry[2]+tz*w];out.push(...quad(a,b,c,e));const i=[entry[0]-nx*.18-tx*w,entry[1],entry[2]-nz*.18-tz*w],j=[entry[0]-nx*.18+tx*w,entry[1],entry[2]-nz*.18+tz*w];out.push(...quad(e,c,i,j))}
  if(plan.approach){const {from,to,normal,width}=plan.approach,tx=-normal[2]*width/2,tz=normal[0]*width/2,a=[from[0]+tx,from[1]+.015,from[2]+tz],b=[from[0]-tx,from[1]+.015,from[2]-tz],c=[to[0]-tx,to[1],to[2]-tz],d=[to[0]+tx,to[1],to[2]+tz];out.push(...quad(a,b,c,d))}
+ // Fallback pavement polygons are shared with the visual mesh through foundationExtras.
+ for(const p of plan.sidewalkPatches||[]){for(let i=1;i<p.length-1;i++)out.push([at(p[0],Y+.18),at(p[i+1],Y+.18),at(p[i],Y+.18)]);for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],h0=Math.min(Y,heightAt(g,...a)-.015),h1=Math.min(Y,heightAt(g,...b)-.015);if(Y-h0>.01||Y-h1>.01)out.push(...quad(at(a,h0),at(b,h1),at(b,Y+.18),at(a,Y+.18)))}}
  return out
 }
 export function structuralTriangles(plan,g){

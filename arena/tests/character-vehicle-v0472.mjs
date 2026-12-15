@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {contextBindings,behaviors,createGestures,bindingConflict} from '../input-gestures.mjs';
+import {measuredGait} from '../velocity-locomotion-policy.mjs';
+import {encodeVehicleClasses,decodeVehicleClasses,isVehicleDefinition} from '../vehicle-class-storage.mjs';
+import {normalizeVehicleSounds,normalizeVehicleClipSources,vehicleSoundOptions} from '../vehicle-media-policy.mjs';
+import {cleanDependencies} from '../asset-dependencies.mjs';
+import {encodeWorld,decodeWorld} from '../network-binary.mjs';
+import {animationPlan,DEFAULT_LAYERS} from '../animation-layers.mjs';
+import {stepPose} from '../motion.mjs';
+import {matrixAllows,MATRIX_STATES} from '../locomotion-transition-matrix.mjs';
+const cfg={keySprint:'ShiftLeft',keyDash:'ShiftLeft',keyWalk:'ControlLeft',keyProne:'ControlLeft',keyVehicleAssist:'ShiftLeft',keyVehicleGearDown:'ControlLeft',inputBehaviors:'{}',walkSpeed:2.5,moveSpeed:5.5,sprintSpeed:8.5,arena:100,playerRadius:.38};
+assert.equal(behaviors(cfg.inputBehaviors).keySprint,'hold');assert.equal(behaviors({keyProne:'tap'}).keyProne,'hold');assert.equal(bindingConflict(cfg,'keySprint','ShiftLeft','hold'),'');
+let ctx='pawn',events=[],clock=0,g=createGestures(()=>contextBindings(cfg,ctx),k=>events.push('+'+k),k=>events.push('-'+k),()=>clock);
+for(const [key,tap,hold] of [['ShiftLeft','keyDash','keySprint'],['ControlLeft','keyWalk','keyProne']]){
+ events=[];clock+=1000;g.press(key,{});clock+=100;g.release(key,{});assert(events.includes('+'+tap));assert(!events.includes('+'+hold));g.clear();
+ events=[];clock+=1000;g.press(key,{});clock+=250;g.advance();assert(g.active(hold));clock+=50;g.release(key,{});assert(!g.active(hold));assert(!events.includes('+'+tap));g.clear();
+}
+ctx='vehicle';events=[];clock+=1000;g.press('ShiftLeft',{});assert(g.active('keyVehicleAssist'));assert(!g.active('keySprint'));g.clear();events=[];clock+=1000;g.press('ControlLeft',{});assert(events.includes('+keyVehicleGearDown'));assert(!events.includes('+keyProne'));g.clear();
+for(const [walk,sprint,expected] of [[true,false,2.5],[false,false,5.5],[true,true,8.5],[false,true,8.5]]){const p={x:0,z:0};stepPose(p,{x:1,z:0,walk,sprint},1,cfg,cfg.moveSpeed);assert.equal(p.x,expected)}
+const p={hp:100,grounded:true,action:'move',sprinting:true,motionVX:8.5,motionVZ:0,motionWalkSpeed:2.5,motionRunSpeed:5.5};
+assert.equal(measuredGait(p,2.5,5.5),'sprint');assert.equal(measuredGait({...p,motionVX:0},2.5,5.5),'idle');assert.equal(measuredGait({...p,sprinting:false,motionVX:5.5},2.5,5.5),'run');
+const clips={RB_slot_sprint:{},RB_slot_run:{},RB_slot_idle:{}};assert.equal(animationPlan(p,0,clips,{}, {},DEFAULT_LAYERS).name,'RB_slot_sprint');assert.equal(animationPlan(p,0,{RB_slot_run:{},RB_slot_idle:{}},{},{},DEFAULT_LAYERS).name,'RB_slot_run');assert.equal(animationPlan({...p,prone:true},0,{...clips,RB_slot_prone_idle:{}},{},{},DEFAULT_LAYERS).name,'RB_slot_prone_idle');assert(MATRIX_STATES.includes('sprint'));assert(matrixAllows({},'sprint','idle'));
+const vehicle={id:'car',kind:'constraint',possession:{preset:'vehicle',entryDoors:{FL:{enabled:true}},vehicleSounds:{vehicleSkid:{source:'assets/a.wav'}},vehicleClipSources:{enter_fl:{source:'assets/a.glb',clip:'Door'}}}},item={id:'box',kind:'heavy'},mount={id:'horse',kind:'constraint',possession:{preset:'mounted'}};
+const layout={schema:'roundbox.world/1',definitions:[item,vehicle,mount],actors:[{id:'c1',type:'item',defId:'car',position:[1,2,3],rotation:[0,45,0],scale:[2,2,2],itemOverrides:{possession:{...vehicle.possession,vehicle:{mass:1000}}},itemAttributeGroup:'grp'},{id:'b1',type:'item',defId:'box'},{id:'m1',type:'item',defId:'horse'},{id:'r1',type:'route',traffic:{spawn:{source:'def:car'}}}]};
+const split=encodeVehicleClasses(layout);assert.equal(split.vehicleDefinitions.length,1);assert.equal(split.definitions.length,2);assert.equal(split.actors[0].type,'vehicle');assert.equal(split.actors[0].vehicleClassId,'car');assert.equal(split.actors[0].vehicleAttributeGroup,'grp');assert.deepEqual(split.actors[0].vehicleOverrides,layout.actors[0].itemOverrides);assert.deepEqual(split.actors[3],layout.actors[3]);const joined=decodeVehicleClasses(JSON.parse(JSON.stringify(split)));assert.deepEqual(joined.actors,layout.actors);assert.equal(joined.definitions.find(x=>x.id==='car').possession.entryDoors.FL.enabled,true);assert.equal(encodeVehicleClasses(joined).vehicleDefinitions.length,1);
+const mixed=encodeVehicleClasses({...layout,actors:[{id:'mixed',type:'item',defId:'box',itemOverrides:{kind:'constraint',possession:vehicle.possession}}]});assert.equal(mixed.actors[0].type,'vehicle');assert(mixed.vehicleDefinitions.some(x=>x.id===mixed.actors[0].vehicleClassId));assert.equal(decodeVehicleClasses(mixed).actors[0].type,'item');
+const sound=normalizeVehicleSounds({vehicleSkid:{enabled:false,source:'assets/audio/skid.wav',volume:9,pitch:.1,range:200},unknown:{enabled:true}});assert.equal(sound.vehicleSkid.volume,2);assert.equal(sound.vehicleSkid.pitch,.65);assert.equal(sound.vehicleSkid.range,100);assert.equal(vehicleSoundOptions(sound,'vehicleSkid',1,false,5),null);assert.equal(Object.keys(sound).length,1);assert.equal(normalizeVehicleSounds({vehicleSkid:{source:'https://evil.test/a.wav'}}).vehicleSkid.source,'');assert.equal(vehicleSoundOptions({},'vehicleIdle',22,false,0).volume,0);
+assert.equal(normalizeVehicleClipSources({enter_fl:{source:'assets/clip.glb',clip:'Door'}}).enter_fl.clip,'Door');assert.equal(Object.keys(normalizeVehicleClipSources({enter_fl:{source:'assets/../clip.glb',clip:'Door'}})).length,0);
+const dep=cleanDependencies({worldLayout:JSON.stringify(split)},p=>p==='assets/a.wav'||p==='assets/a.glb');const clean=JSON.parse(dep.value.worldLayout);assert.equal(clean.vehicleDefinitions[0].possession.vehicleSounds.vehicleSkid.source,'');assert.equal(Object.keys(clean.vehicleDefinitions[0].possession.vehicleClipSources).length,0);assert.equal(clean.actors[0].vehicleOverrides.possession.vehicleSounds.vehicleSkid.source,'');
+const wire={players:{p:{x:1,z:2,sprinting:true}},items:{}};assert.deepEqual(decodeWorld(encodeWorld(wire)),wire);

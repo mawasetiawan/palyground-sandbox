@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {observeVehicleRecovery,nextRecoveryCandidate,resetRecoveredVehicle,recoveryTilt} from '../vehicle-recovery-policy.mjs';
+const deg=Math.PI/180,car=()=>({x:0,y:0,z:0,angle:.6,terrainPitch:0,terrainRoll:0,grounded:true}),step=(o,n,pause=false)=>{let s;for(let i=0;i<n;i++)s=observeVehicleRecovery(o,.05,pause);return s};
+let o=car();step(o,5);o.x=2;step(o,5);o.terrainRoll=70*deg;assert.equal(step(o,19),null);let s=step(o,1);assert.ok(s);assert.equal(nextRecoveryCandidate(s,o).pose.x,2);assert.equal(step(o,7),null);s=step(o,1);assert.ok(s);assert.equal(nextRecoveryCandidate(s,o).pose.x,0);
+o=car();o.terrainPitch=50*deg;assert.equal(step(o,100),null);o.terrainPitch=0;o.terrainRoll=Math.PI;assert.equal(step(o,10),null);assert.equal(step(o,30,true),null);assert.equal(step(o,19),null);s=step(o,1);assert.ok(s);assert.equal(nextRecoveryCandidate(s,o).pose.terrainPitch,50*deg);
+o=car();o.terrainRoll=Math.PI;assert.ok(recoveryTilt(o)>3);s=step(o,20);assert.equal(nextRecoveryCandidate(s,o).local,0);s=step(o,8);assert.equal(nextRecoveryCandidate(s,o).local,1);
+o=car();step(o,5);o.x=100;o.terrainRoll=Math.PI;s=step(o,20);assert.equal(nextRecoveryCandidate(s,o).local,0);
+o=car();o.terrainPitch=45*deg;o.terrainRoll=45*deg;assert.equal(step(o,100),null);o.terrainPitch=55*deg;o.terrainRoll=55*deg;assert.ok(step(o,20));
+o=car();o.terrainRoll=Math.PI;o.vx=8;o.vy=-2;o.bodyRoll=1;o.exitBraking=true;o.impactYawRate=4;o.seatClaims={a:'player'};o.state='possessed';resetRecoveredVehicle(o,{x:1,y:2,z:3,angle:.4,terrainPitch:.2,terrainRoll:.1});assert.equal(o.x,1);assert.equal(o.y,2);assert.equal(o.terrainPitch,.2);assert.equal(o.vx,0);assert.equal(o.vy,0);assert.equal(o.bodyRoll,0);assert.equal(o.impactYawRate,0);assert.equal(o.exitBraking,undefined);assert.equal(o.vehicleRecoverySeq,1);assert.equal(o.state,'possessed');assert.equal(o.seatClaims.a,'player');assert.equal(step(o,20),null);
+console.log('vehicle recovery policy assertions passed');

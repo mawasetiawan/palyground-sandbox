@@ -1131,3 +1131,36 @@ dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
 #rb3-panel[data-type=dev] .rb3-anim-header .rb3-anim-action{width:29px;height:29px;padding:5px;flex:0 0 29px}
 #rb3-panel[data-type=dev] .rb3-anim-action:focus-visible,#rb3-panel[data-type=dev] .rb3-anim-search:focus-visible,#rb3-panel[data-type=dev] .rb3-anim-group-head:focus-visible{outline:1px solid #e0b66a;outline-offset:1px}
 @container (max-width:235px){#rb3-panel[data-type=dev] .rb3-anim-slot{gap:5px}#rb3-panel[data-type=dev] .rb3-anim-slot .rb3-anim-action{width:27px;height:27px;padding:4px}#rb3-panel[data-type=dev] .rb3-anim-slot .rb3-anim-action span{display:none}}
+
+/* Vehicle inheritance: editor-native compact rows, one section at a time. */
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning{display:grid;gap:8px;min-width:0;font-size:11px;color:#e5edf6;container-type:inline-size}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning *{box-sizing:border-box;min-width:0}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning [hidden]{display:none!important}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:0 0 6px;border-bottom:1px solid var(--ed-line,#ffffff20)}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-header h4{font-size:12px;margin:0;font-weight:650}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-intro{display:grid;gap:3px}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-intro p{font-size:10px;line-height:1.4;margin:0;color:#a9b6c8}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-scope{display:flex;gap:2px;padding:2px;background:#11172290;border:1px solid var(--ed-line,#ffffff20);border-radius:5px}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-scope button,#rb3-panel[data-type=dev] .rb3-vehicle-tuning-force{font:500 10px/1.25 system-ui;border:1px solid transparent;border-radius:4px;color:#cbd7e6;background:transparent;padding:4px 6px;min-height:24px;white-space:nowrap;cursor:pointer}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-scope button[aria-pressed=true]{background:#ffffff12;border-color:#ffffff23;color:#f1d39b}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-force{border-color:#ffffff20;background:#ffffff06;color:#d7c29c}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-force:hover,#rb3-panel[data-type=dev] .rb3-vehicle-tuning-scope button:hover{background:#ffffff12}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning button:disabled{opacity:.45;cursor:default}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-filter{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-search{flex:1 1 110px;min-height:27px;max-width:100%;border:1px solid var(--ed-line,#ffffff20);background:#11172280;color:inherit;border-radius:5px;padding:5px 7px;font:inherit}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-only{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:#a9b6c8}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-groups{display:grid;gap:5px}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-group{padding:0;margin:0;border:1px solid var(--ed-line,#ffffff20);border-radius:6px;background:#11172238;overflow:hidden}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-summary{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:7px;align-items:center;padding:7px 8px;list-style:none;cursor:pointer;font-size:11px;font-weight:600}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-summary::-webkit-details-marker{display:none}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-summary:before{content:'';width:5px;height:5px;border-right:1.5px solid #a9b6c8;border-bottom:1.5px solid #a9b6c8;transform:rotate(-45deg)}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-group[open]>.rb3-vehicle-tuning-summary:before{transform:rotate(45deg)}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-count,#rb3-panel[data-type=dev] .rb3-vehicle-tuning-source{font-size:9px;font-weight:500;color:#a9b6c8;font-variant-numeric:tabular-nums;white-space:nowrap}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-fields{display:grid;padding:0 7px}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-row{padding:6px 0;border-top:1px solid var(--ed-line,#ffffff14);display:grid;gap:4px}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-line input[type=checkbox]{flex:0 0 auto;margin:0;accent-color:#c3a266}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-label{flex:1 1 90px;font-size:11px;overflow-wrap:anywhere}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-inherited{margin-left:20px;color:#a9b6c8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-value{padding-left:20px}
+#rb3-panel[data-type=dev] .rb3-vehicle-tuning-value .rb3-dev-field{margin:0}

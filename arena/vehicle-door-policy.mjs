@@ -2,7 +2,8 @@
 export const ENTRY_DOORS=['FL','FR','RL','RR'];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=(v,d,a,b)=>Number.isFinite(v)?clamp(v,a,b):d,vec=(v,d)=>d.map((x,i)=>num(v?.[i],x,-20,20));
 export function normalizeEntryDoors(d={}){const a=d.approach||[-1.4,0,0],seat=d.seat||[0,.65,0],legacy=(a[2]<-.1?'R':'F')+(a[0]<0?'R':'L'),x=Math.max(.5,Math.abs(a[0]),(d.radius||.85)+.25),z=Math.max(.3,(d.vehicle?.wheelbase||2.4)*.25),raw=d.entryDoors;
-return Object.fromEntries(ENTRY_DOORS.map(id=>{const r=raw?.[id],fallback=id===legacy?a:[id.endsWith('L')?x:-x,a[1],id.startsWith('F')?z:-z];return [id,{enabled:raw?r?.enabled===true:id===legacy,approach:vec(r?.approach,fallback),attach:vec(r?.attach,seat),seat:vec(r?.seat,seat),seatFacing:num(r?.seatFacing,d.facing||0,-180,180),facing:num(r?.facing,d.facing||0,-180,180),enterSeconds:num(r?.enterSeconds,d.enterSeconds||.65,.1,5)}]}))}
+const enabled=ENTRY_DOORS.filter(id=>raw?raw[id]?.enabled===true:id===legacy),driver=enabled.find(id=>raw?.[id]?.role==='driver')||(enabled.includes(legacy)?legacy:enabled[0]);
+return Object.fromEntries(ENTRY_DOORS.map(id=>{const r=raw?.[id],fallback=id===legacy?a:[id.endsWith('L')?x:-x,a[1],id.startsWith('F')?z:-z];return [id,{role:id===driver?'driver':'passenger',enabled:raw?r?.enabled===true:id===legacy,approach:vec(r?.approach,fallback),attach:vec(r?.attach,seat),seat:vec(r?.seat,seat),seatFacing:num(r?.seatFacing,d.facing||0,-180,180),facing:num(r?.facing,d.facing||0,-180,180),enterSeconds:num(r?.enterSeconds,d.enterSeconds||.65,.1,5)}]}))}
 export function activeEntryDoors(d){return Object.entries(normalizeEntryDoors(d)).filter(([,door])=>door.enabled).map(([id,door])=>({id,...door}))}
 export function vehicleAvailable(o){return !!o&&o.kind==='constraint'&&o.state==='ground'&&!o.useBy&&!o.exitBraking}
 export function entryActorPhase(id){return ENTRY_DOORS.includes(id)?'enter_'+id.toLowerCase():'enter'}
@@ -12,3 +13,15 @@ export function rankEntryDoors(d,p,project,excluded=[]){return activeEntryDoors(
 // A disabled door cannot be chosen for entry, but an already occupied seat must
 // remain stable. Old snapshots without a doorId use their legacy shared seat.
 export function possessionSeat(d,doorId){const door=d.preset==='vehicle'&&ENTRY_DOORS.includes(doorId)?d.entryDoors?.[doorId]:null;return {seat:door?.seat||d.seat,facing:door?.seatFacing??d.facing??0}}
+
+// useBy remains the single authoritative driver; seatClaims includes every boarding actor.
+export const vehicleSeatCount=o=>Object.values(o?.seatClaims||{}).filter(Boolean).length;
+export const seatOwner=(o,id)=>o?.seatClaims?.[id]||'';
+export const vehicleHasSeat=(o,uid,door)=>!!uid&&(seatOwner(o,door)===uid||(!vehicleSeatCount(o)&&o?.useBy===uid));
+export const seatedWith=(p,itemId)=>p?.possession?.itemId===itemId&&['enter','active','exit'].includes(p.possession.phase);
+export const vehicleBoardable=o=>!!o&&o.kind==='constraint'&&['ground','reserved','possessed'].includes(o.state)&&!o.exitBraking&&Math.hypot(o.vx||0,o.vz||0)<.65&&Math.abs(o.driveSpeed||0)<.65;
+export function availableVehicleDoors(o,d,excluded=[],role=null){if(!vehicleBoardable(o))return [];const doors=activeEntryDoors(d),claimed=doors.filter(x=>seatOwner(o,x.id));if(o.useBy&&!vehicleSeatCount(o))return [];const free=doors.filter(x=>!excluded.includes(x.id)&&!seatOwner(o,x.id)&&!claimed.some(y=>Math.hypot(...x.seat.map((v,i)=>v-y.seat[i]))<.25));const driver=free.find(x=>x.role==='driver');if(role==='driver'||!role&&!o.useBy&&driver)return driver?[driver]:[];return free.filter(x=>x.role==='passenger')}
+export function claimVehicleSeat(o,d,door,uid){if(!uid||Object.values(o.seatClaims||{}).includes(uid)||o.useBy===uid)return false;const chosen=availableVehicleDoors(o,d).find(x=>x.id===door);if(!chosen)return false;o.seatClaims={...o.seatClaims,[door]:uid};if(chosen.role==='driver'){o.useBy=uid;o.state='reserved'}return true}
+export function releaseVehicleSeat(o,uid,door){if(seatOwner(o,door)!==uid)return false;const next={...o.seatClaims};delete next[door];if(Object.keys(next).length)o.seatClaims=next;else delete o.seatClaims;return true}
+export function swapVehicleSeat(o,d,uid,from,to){const old=activeEntryDoors(d).find(x=>x.id===from);if(!old||seatOwner(o,from)!==uid||old.role==='driver')return false;const choice=availableVehicleDoors(o,d,[from],'passenger').find(x=>x.id===to);if(!choice)return false;o.seatClaims={...o.seatClaims,[to]:uid};delete o.seatClaims[from];return true}
+export function vehicleBoardingBusy(w,o,driverId){return Object.values(o.seatClaims||{}).some(uid=>uid!==driverId&&['approach','enter','exit'].includes(w.players?.[uid]?.possession?.phase))}

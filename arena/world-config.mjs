@@ -94,7 +94,7 @@ export function serializeWorldLayout(raw,c={}){
  if((d.gis||d.gisRef)&&c.arena!==undefined&&(d.gis||d.gisRef).size!==c.arena)throw Error('GIS capture size differs from arena. Restore arena size or undo capture.');
  if(d.kind!=='lobby'&&!d.actors.some(a=>a.type==='item')&&!runtimeItemActors(d,c).length)throw Error('World membutuhkan minimal satu Item untuk snapshot multiplayer.');
  if(!d.actors.some(a=>a.type==='spawn'))throw Error('Tambahkan minimal satu Spawn Point.');
- return checkedWorldLayoutText(JSON.stringify(encodeVehicleClasses(d)))
+ const split=encodeVehicleClasses(d);if(split.definitions.length+split.vehicleDefinitions.length>MAX_ITEM_DEFINITIONS)throw Error('Vehicle class migration exceeds definition limit; remove unused classes first.');return checkedWorldLayoutText(JSON.stringify(split))
 }
 export function blankArenaLayout(c={}){const arena=c.arena??22,definitions=ITEM_KINDS.filter(kind=>kind!=='constraint').map(kind=>({id:'item_'+kind,...itemDefaults(kind,c)})),actors=[normalizeActor({id:'spawn0',type:'spawn',name:'Player Spawn',position:[0,0,-arena*.22]},arena)];for(const [i,kind] of ['light','heavy','interact','consume'].entries())actors.push(normalizeActor({id:'test_'+kind,type:'item',name:'Test '+kind,defId:'item_'+kind,position:[(i-1.5)*arena*.12,0,arena*.18]},arena));return {schema:WORLD_SCHEMA,definitions,actors}}
 export function defaultWorldLayout(c={}){

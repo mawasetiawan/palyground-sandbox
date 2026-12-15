@@ -32,3 +32,7 @@ export function stepEntryStageSearch(s,project,safe,transfer,canWork){
   if(transfer(q,s.seat))return {status:'ready',plan:{stage:q,via:q},checks:s.checks}
  }return {status:'yield',checks:s.checks}
 }
+
+// Trigger range is measured at any enabled door, not just the free destination.
+// Thus a player standing beside an occupied door can walk to a free door.
+export function vehicleRequestReference(w,o,d,row,p){if(d.preset!=='vehicle')return vehicleEntryReference(w,o,d,row,p);return rankEntryDoors(d,p,point=>entryReference(w,o,d,row,point))[0]?.point||entryReference(w,o,d,row,d.approach)}

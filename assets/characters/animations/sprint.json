@@ -1,0 +1,7 @@
+{
+  "schema": "roundbox.animation-slot/1",
+  "slot": "sprint",
+  "glb": "assets/library/model/animation.sprint/8834e03a-e7f3-470f-80c8-5e39e6b906a2-sprint.glb",
+  "clip": "Animation",
+  "action": "sprint"
+}

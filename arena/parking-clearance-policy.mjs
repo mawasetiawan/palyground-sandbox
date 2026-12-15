@@ -13,4 +13,11 @@ export function roadFootprintDistance(p,f,a,b){
  const toBox=q=>Math.hypot(q.x-clamp(q.x,f.minX,f.maxX),q.z-clamp(q.z,f.minZ,f.maxZ));
  return Math.min(toBox(A),toBox(B),...[[f.minX,f.minZ],[f.maxX,f.minZ],[f.maxX,f.maxZ],[f.minX,f.maxZ]].map(([x,z])=>pointSegment({x,z},A,B)))
 }
-export function parkingOffsets(q,f){const corners=parkingCorners({...q,x:0,z:0},f),inward=Math.max(0,...corners.map(p=>-p.x*q.nx-p.z*q.nz)),min=inward+.35,nominal=Math.max(2.3,min);return [...new Set([nominal,min,nominal+.75,nominal+1.5,nominal+3,nominal+5].map(v=>Math.round(v*1000)/1000))]}
+export function parkingOffsets(q,f,clearance=.15){const corners=parkingCorners({...q,x:0,z:0},f),inward=Math.max(0,...corners.map(p=>-p.x*q.nx-p.z*q.nz)),min=inward+clamp(clearance,.05,2);return [0,.05,.1,.2,.35,.5,.75,1,1.5].map(v=>min+v)}
+// Distance to the same XZ ribbon triangles used for the road mesh, including mitred corners.
+export function roadPolygonDistance(p,f,poly){
+ const corners=parkingCorners(p,f),c=Math.cos(p.angle||0),s=Math.sin(p.angle||0),inBox=v=>{const x=v[0]-p.x,z=v[2]-p.z,u=x*c-z*s,w=x*s+z*c;return u>=f.minX&&u<=f.maxX&&w>=f.minZ&&w<=f.maxZ};
+ const cross=(a,b,q)=>(b[0]-a[0])*(q.z-a[2])-(b[2]-a[2])*(q.x-a[0]);
+ if(poly.some(inBox)||corners.some(q=>{const sides=poly.map((a,i)=>cross(a,poly[(i+1)%poly.length],q));return sides.every(v=>v>=-1e-8)||sides.every(v=>v<=1e-8)}))return 0;
+ return Math.min(...poly.map((a,i)=>roadFootprintDistance(p,f,a,poly[(i+1)%poly.length])));
+}

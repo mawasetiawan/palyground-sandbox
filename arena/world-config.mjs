@@ -1,3 +1,4 @@
+import {decodeVehicleClasses,encodeVehicleClasses} from './vehicle-class-storage.mjs?v=0.4.72';
 import {parkingFootprint,parkingCorners,parkingConflict} from './parking-clearance-policy.mjs?v=0.4.67';
 import {preparedGISRoads,initialGISSpawnGroups} from './gis-traffic-attributes.mjs?v=0.4.62';
 import {ENTITY_TYPES,normalizeEntity} from './entity-class-policy.mjs?v=0.4.61';
@@ -79,6 +80,7 @@ export function normalizeActor(raw,arena=22){
 }
 export function normalizeWorldLayout(raw,c={}){
  if(typeof raw==='string'){try{raw=JSON.parse(checkedWorldLayoutText(raw))}catch{return null}}
+ try{raw=decodeVehicleClasses(raw)}catch{return null}
  if(!raw||raw.schema!==WORLD_SCHEMA||!Array.isArray(raw.definitions)||!Array.isArray(raw.actors)||raw.definitions.length>MAX_ITEM_DEFINITIONS||raw.actors.length>64)return null;
  const definitions=[],actors=[],defs=new Set(),ids=new Set();
  for(const d of raw.definitions){if(!id(d?.id)||defs.has(d.id))return null;defs.add(d.id);definitions.push(normalizeDefinition(d,c))}
@@ -92,7 +94,7 @@ export function serializeWorldLayout(raw,c={}){
  if((d.gis||d.gisRef)&&c.arena!==undefined&&(d.gis||d.gisRef).size!==c.arena)throw Error('GIS capture size differs from arena. Restore arena size or undo capture.');
  if(d.kind!=='lobby'&&!d.actors.some(a=>a.type==='item')&&!runtimeItemActors(d,c).length)throw Error('World membutuhkan minimal satu Item untuk snapshot multiplayer.');
  if(!d.actors.some(a=>a.type==='spawn'))throw Error('Tambahkan minimal satu Spawn Point.');
- return checkedWorldLayoutText(JSON.stringify(d))
+ return checkedWorldLayoutText(JSON.stringify(encodeVehicleClasses(d)))
 }
 export function blankArenaLayout(c={}){const arena=c.arena??22,definitions=ITEM_KINDS.filter(kind=>kind!=='constraint').map(kind=>({id:'item_'+kind,...itemDefaults(kind,c)})),actors=[normalizeActor({id:'spawn0',type:'spawn',name:'Player Spawn',position:[0,0,-arena*.22]},arena)];for(const [i,kind] of ['light','heavy','interact','consume'].entries())actors.push(normalizeActor({id:'test_'+kind,type:'item',name:'Test '+kind,defId:'item_'+kind,position:[(i-1.5)*arena*.12,0,arena*.18]},arena));return {schema:WORLD_SCHEMA,definitions,actors}}
 export function defaultWorldLayout(c={}){

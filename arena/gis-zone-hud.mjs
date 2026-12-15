@@ -96,12 +96,15 @@ export function createZoneTracker(){
  let current='',candidate='',count=0,initialized=false;
  return {update(next){if(initialized&&next===current){candidate='';count=0;return false}if(candidate!==next){candidate=next;count=1}else count++;if(count<2)return false;current=next;initialized=true;candidate='';count=0;return true},reset(){current=candidate='';count=0;initialized=false}}
 }
-export function createGISZoneHUD(container){
- const node=document.createElement('div'),title=document.createElement('div'),name=document.createElement('strong'),parent=document.createElement('div');
- node.hidden=true;node.setAttribute('role','status');node.setAttribute('aria-live','polite');
+export function createGISZoneNode(doc=document,{preview=false}={}){
+ const node=doc.createElement('div'),title=doc.createElement('div'),name=doc.createElement('strong'),parent=doc.createElement('div');
+ node.className='rb3-gis-area-name';node.hidden=!preview;node.setAttribute('role','status');node.setAttribute('aria-live','polite');
  node.style.cssText='position:absolute;top:calc(max(12px,env(safe-area-inset-top,0px)) + 76px);right:14px;z-index:4;max-width:min(62vw,320px);text-align:right;pointer-events:none;color:white;text-shadow:0 1px 5px #000;box-sizing:border-box;padding:8px 12px;border-right:2px solid #ffd052;background:linear-gradient(270deg,#141926d9,#14192633);border-radius:7px 0 0 7px;overflow-wrap:anywhere';
  title.style.cssText='font:600 10px system-ui;letter-spacing:.14em;color:#ffd052;text-transform:uppercase';name.style.cssText='display:block;font:700 clamp(16px,2.5vw,23px)/1.15 system-ui';parent.style.cssText='font:500 12px system-ui;color:#dce1eb';
- node.append(title,name,parent);container.append(node);
+ node.append(title,name,parent);if(preview){title.textContent='Memasuki';name.textContent='Desa Sumberpasir';parent.textContent='Kecamatan Pakis · Kabupaten Malang';node.removeAttribute('aria-live')}return {node,title,name,parent}
+}
+export function createGISZoneHUD(container){
+ const {node,title,name,parent}=createGISZoneNode(container.ownerDocument);container.append(node);
  let key='',generation=0,rows=[],last=-Infinity,until=0,shown=false,dead=false,attempts=0,retryAt=0,loading=false,storedApplied=false;const tracker=createZoneTracker();
  function reset(){generation++;key='';rows=[];last=-Infinity;until=0;attempts=0;retryAt=0;loading=false;storedApplied=false;tracker.reset();shown=false;node.hidden=true}
  return {update(g,position,t,active,mapKey='',storedZones){

@@ -76,12 +76,6 @@
       "event": "idle"
     },
     {
-      "id": "move",
-      "label": "Move (Fallback)",
-      "mode": "loop",
-      "event": "move"
-    },
-    {
       "id": "walk",
       "label": "Walk",
       "mode": "loop",

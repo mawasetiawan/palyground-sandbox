@@ -1,3 +1,4 @@
+import {groundGait,publishedGait} from './published-gait-policy.mjs?v=0.4.77';
 import {measuredGait} from './velocity-locomotion-policy.mjs?v=0.4.63';
 import {advanceBlend} from './blend-envelope.mjs?v=0.3.84';
 // Visual-only rotation layers, evaluated after locomotion. No physics/root motion changes.
@@ -21,7 +22,7 @@ export const isHoldingEvent=k=>['holding','holding_small','holding_heavy'].inclu
 export function holdingSlot(kind,clips){const k=kind==='heavy'?'holding_heavy':'holding_small';return clips['RB_slot_'+k]?k:'holding'}
 const onceStates=new Set(['hit_reaction','hit','throw','pickup','death','interact','jump','land','navigation_failed']);
 export function animationPlan(p,at,clips,map,auto,layers,localInput=null){
- const exact=k=>clips['RB_slot_'+k]?'RB_slot_'+k:clips[map[k]]?map[k]:clips[auto?.[k]]?auto[k]:null;
+ const exact=k=>groundGait(k)?publishedGait(clips,k):clips['RB_slot_'+k]?'RB_slot_'+k:clips[map[k]]?map[k]:clips[auto?.[k]]?auto[k]:null;
  const move=()=>{if(p.action==='interact'||p.action==='hit'&&p.actionUntil>at)return 'idle';const measured=measuredGait(p,p.motionWalkSpeed,p.motionRunSpeed);if(measured!==null)return measured;const moving=localInput?Math.hypot(localInput.x||0,localInput.z||0)>.05:p.action==='move'||Math.hypot(p.inputX||0,p.inputZ||0)>.05;return moving?(localInput?localInput.sprint:p.sprinting)?'sprint':(localInput?localInput.walk:p.walking)?'walk':'run':'idle'};
  const air=p.grounded===false?(p.vy<0&&exact('fall')?'fall':'jump'):null;
  const land=p.grounded!==false&&move()==='idle'&&p.landUntil>at&&exact('land')?'land':null;
@@ -29,9 +30,9 @@ export function animationPlan(p,at,clips,map,auto,layers,localInput=null){
  const dashing=!dead&&!reaction&&!p.prone&&p.dashUntil>at;const attack=p.action==='hit'&&p.actionUntil>at,attackSlot=attack?(p.attackSlot||'hit'):'hit';const holdSlot=holdingSlot(p.heldKind,clips),holdingName=!dead&&!reaction&&!p.prone&&p.held&&(action==='idle'||action==='move')?exact(holdSlot):null;
  const overlay=dashing?null:overlayName?{name:overlayName,event:action,playbackSlot:action==='hit'?(p.attackSlot||'hit'):action,mask,serial:p.actionSerial||0}:holdingName?{name:holdingName,event:holdSlot,mask:layers[holdSlot]||layers.holding||'upper',serial:p.held}:null;
  const special=p.prone?'prone_idle':dashing?'dash_loop':p.flying?(move()==='idle'&&Math.abs(p.vy||0)<.05?'fly_idle':'fly_move'):null;const state=dead?'death':reaction?'hit_reaction':action==='navigation_failed'&&p.actionUntil>at&&p.grounded!==false?'navigation_failed':attack&&!layered?'hit':special||air||land||(layered||action==='move'||action==='idle'||action==='navigation_failed'?move():action);
- const reactionSlot=['hit_damage','hit_crouch','hit_fall'].includes(p.reactionSlot)?p.reactionSlot:'hit_damage',reactionClip=exact(reactionSlot),legacyReaction=exact('hit_reaction'),own=state==='hit_reaction'?(reactionClip||legacyReaction):exact(state==='hit'?attackSlot:state),fallbackMove=state==='sprint'?(exact('run')||exact('move')):['walk','run'].includes(state)?exact('move'):null;const name=own||fallbackMove||exact('idle')||Object.keys(clips).find(n=>n!==overlayName);
+ const reactionSlot=['hit_damage','hit_crouch','hit_fall'].includes(p.reactionSlot)?p.reactionSlot:'hit_damage',reactionClip=exact(reactionSlot),legacyReaction=exact('hit_reaction'),own=state==='hit_reaction'?(reactionClip||legacyReaction):exact(state==='hit'?attackSlot:state),fallbackRun=state==='sprint'?exact('run'):null;const name=own||fallbackRun||exact('idle')||null;
  const serial=state==='dash_loop'?p.dashSeq:state==='jump'||state==='fall'?p.jumpSeq:state==='land'?p.landSeq:p.actionSerial;
- return {state,name,serial,hasClip:!!own,playbackSlot:own?(state==='hit'?attackSlot:state==='hit_reaction'?(reactionClip?reactionSlot:'hit_reaction'):state):fallbackMove?(state==='sprint'&&exact('run')?'run':'move'):'idle',once:onceStates.has(state),overlay,clear:dead||reaction||state==='navigation_failed'||dashing||(!overlay&&LAYER_EVENTS.includes(state))}
+ return {state,name,serial,hasClip:!!own,playbackSlot:own?(state==='hit'?attackSlot:state==='hit_reaction'?(reactionClip?reactionSlot:'hit_reaction'):state):fallbackRun?'run':'idle',once:onceStates.has(state),overlay,clear:dead||reaction||state==='navigation_failed'||dashing||(!overlay&&LAYER_EVENTS.includes(state))}
 }
 // Tracks have already been retargeted to target bone names by avatar.mjs.
 // Restore unmodified base rotation before every mixer tick, so sparse clips never accumulate overrides.

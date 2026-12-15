@@ -1,3 +1,4 @@
+import {normalizeZones} from './gis-zone-hud.mjs?v=0.4.78-r3';
 import {preparedGISRoads} from './gis-traffic-attributes.mjs?v=0.4.62';
 import {detectJunctions,junctionRadius,junctionExtent} from './road-junctions.mjs?v=0.4.21';
 import {gisSettings,smoothGISRoad,gisRoadProfile,gradedTerrain} from './gis-surface-policy.mjs?v=0.4.20';
@@ -19,9 +20,10 @@ export function normalizeDataset(raw){
  const ids=new Set(),h=g.size/2,valid=(v)=>Number.isFinite(v)&&Math.abs(v)<=h+.011;
  const buildings=g.buildings.map(b=>{if(!/^gis\d+$/.test(b.id)||ids.has(b.id)||!Array.isArray(b.points)||b.points.length<3||b.points.length>128||b.points.some(p=>!Array.isArray(p)||p.length!==2||!p.every(valid))||!polygonTriangles(b.points).length)throw Error('Invalid GIS footprint.');ids.add(b.id);return {id:b.id,points:b.points.map(p=>p.slice())}});
  const rows=roads.map(r=>{if(!/^gisroad_\d+_\d+$/.test(r.id)||ids.has(r.id)||!Array.isArray(r.points)||r.points.length<2||r.points.length>32||r.points.some(p=>!Array.isArray(p)||p.length!==3||!valid(p[0])||!valid(p[2])||!Number.isFinite(p[1]))||!Number.isFinite(r.road?.width)||r.road.width<.5||r.road.width>15)throw Error('Invalid GIS road.');ids.add(r.id);return {id:r.id,type:'route',name:String(r.name||'GIS road').slice(0,64),position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],points:r.points.map(p=>[p[0],Math.round(heightAt(g,p[0],p[2])*100)/100,p[2]]),closed:false,smooth:false,road:{enabled:true,width:r.road.width,mark:r.road.mark==='none'?'none':'dashed'}}});
- return {schema:'roundbox.gis/2',attribution:'© OpenStreetMap contributors (ODbL); Mapzen/AWS Terrain Tiles',license:'https://www.openstreetmap.org/copyright',gis:{version:1,lat:g.lat,lon:g.lon,size:g.size,n:g.n,base:g.base,heights:g.heights.slice(),buildings},roads:rows}
+ const zones=normalizeZones(raw.zones,g);
+ return {schema:'roundbox.gis/2',...(zones?.length?{zones}:{}),attribution:'© OpenStreetMap contributors (ODbL); Mapzen/AWS Terrain Tiles',license:'https://www.openstreetmap.org/copyright',gis:{version:1,lat:g.lat,lon:g.lon,size:g.size,n:g.n,base:g.base,heights:g.heights.slice(),buildings},roads:rows}
 }
-export function captureDataset(capture){return normalizeDataset({schema:'roundbox.gis/2',gis:capture.gis,roads:capture.roads})}
+export function captureDataset(capture){return normalizeDataset({schema:'roundbox.gis/2',gis:capture.gis,roads:capture.roads,zones:capture.zones})}
 export function chunkPlan(dataset,options,overrides={},seamless=false){
  const raw=dataset.gis,prepared=options?preparedGISRoads(dataset,options):null,g=prepared?.g||raw,n=g.n-1,div=Math.max(g.size>500?4:g.size>250?2:1,seamless?Math.ceil(n/128):1,g.size>1000?Math.min(n/4,2**Math.ceil(Math.log2(g.size/400))):1),cells=n/div,size=g.size/div,h=g.size/2,out=[];
  for(let z=0;z<div;z++)for(let x=0;x<div;x++)out.push({id:x+'_'+z,x:x*cells,z:z*cells,cells,minX:-h+x*size,minZ:-h+z*size,maxX:-h+(x+1)*size,maxZ:-h+(z+1)*size,roads:[],buildings:[]});

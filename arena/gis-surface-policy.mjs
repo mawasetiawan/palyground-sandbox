@@ -1,4 +1,4 @@
-import {buildingSettings,prepareBuildingTerrain} from './procedural-building/world.mjs';
+import {buildingSettings,prepareBuildingTerrain,protectedBuildingSignature} from './procedural-building/world.mjs';
 import {grassSettings} from './gis-grass-policy.mjs?v=0.4.63';
 import {applyBuildingFoundations,foundationSignature} from './building-foundation.mjs?v=0.4.61';
 import {checkedSnapY} from './actor-position-limits.mjs?v=0.4.41';
@@ -67,7 +67,7 @@ export function gradedTerrain(raw,roads,settings){
 }
 
 export function rememberGISTerrain(hash,g,roads=[]){terrains.delete(hash);terrains.set(hash,{gis:g,roads});while(terrains.size>4)terrains.delete(terrains.keys().next().value)}
-export function layoutTerrain(layout){if(layout?.gis)return prepareBuildingTerrain(applyBuildingFoundations(layout.gis,layout.actors),layout,(layout.actors||[]).filter(a=>a.type==='route'&&a.road?.enabled));const d=terrains.get(layout?.gisRef?.hash);if(!d)return null;const old=layoutGradeCache.get(layout);if(old?.source===d&&old.settings===layout.gisSettings&&old.foundation===foundationSignature(layout.actors)&&old.areas===JSON.stringify(layout.areaConfig))return old.g;const g=prepareBuildingTerrain(applyBuildingFoundations(gradedTerrain(d.gis,d.roads,layout.gisSettings),layout.actors),layout,d.roads);layoutGradeCache.set(layout,{source:d,settings:layout.gisSettings,foundation:foundationSignature(layout.actors),areas:JSON.stringify(layout.areaConfig),g});return g}
+export function layoutTerrain(layout){if(layout?.gis)return prepareBuildingTerrain(applyBuildingFoundations(layout.gis,layout.actors),layout,(layout.actors||[]).filter(a=>a.type==='route'&&a.road?.enabled));const d=terrains.get(layout?.gisRef?.hash);if(!d)return null;const old=layoutGradeCache.get(layout);if(old?.source===d&&old.settings===layout.gisSettings&&old.foundation===foundationSignature(layout.actors)&&old.areas===JSON.stringify(layout.areaConfig)&&old.protected===protectedBuildingSignature(layout))return old.g;const g=prepareBuildingTerrain(applyBuildingFoundations(gradedTerrain(d.gis,d.roads,layout.gisSettings),layout.actors),layout,d.roads);layoutGradeCache.set(layout,{source:d,settings:layout.gisSettings,foundation:foundationSignature(layout.actors),areas:JSON.stringify(layout.areaConfig),protected:protectedBuildingSignature(layout),g});return g}
 export function bindGISTerrain(world,g){if(g)worlds.set(world,g)}
 export function worldTerrain(world){return worlds.get(world)||null}
 // Conservative support plane over proxy footprint. Include DEM grid crossings as well as

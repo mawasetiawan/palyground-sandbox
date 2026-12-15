@@ -10,8 +10,8 @@ export function writeRack(doc,storage=localStorage){doc=validateRack(doc);const 
 export const isBankEntity=t=>t?.origin==='class'||t?.origin!=='world'&&t?.entryKind==='entity'&&t?.actor?.id==='template';
 export function makeTemplate(layout,actor,cfg,scope,id,entryKind='setup'){
  if(!types.includes(actor?.type)||!validId(id))throw Error('Select a valid world actor.');const row=clone(actor);let definition=null;
- if(row.type==='item'){definition=effectiveItemDefinition(layout,actor,cfg);if(!definition)throw Error('Item definition unavailable.');delete row.itemAttributeGroup;delete row.itemOverrides}
- if(row.type==='route'&&row.traffic?.spawn?.source){const [kind,key]=row.traffic.spawn.source.split(':');definition=kind==='actor'?effectiveItemDefinition(layout,layout.actors.find(a=>a.id===key),cfg):layout.definitions.find(d=>d.id===key);if(!definition)throw Error('Route vehicle source unavailable.')}
+ if(row.type==='item'){definition=effectiveItemDefinition({...layout,vehicleGlobal:undefined,definitions:layout.definitions.map(d=>({...d,vehicleTuning:undefined}))},{...actor,vehicleTuning:undefined},cfg);const base=layout.definitions.find(d=>d.id===actor.defId);if(definition&&base?.vehicleTuning)definition.vehicleTuning=clone(base.vehicleTuning);if(!definition)throw Error('Item definition unavailable.');delete row.itemAttributeGroup;delete row.itemOverrides}
+ if(row.type==='route'&&row.traffic?.spawn?.source){const [kind,key]=row.traffic.spawn.source.split(':');definition=kind==='actor'?effectiveItemDefinition({...layout,vehicleGlobal:undefined,definitions:layout.definitions.map(d=>({...d,vehicleTuning:undefined}))},{...layout.actors.find(a=>a.id===key),vehicleTuning:undefined},cfg):layout.definitions.find(d=>d.id===key);if(!definition)throw Error('Route vehicle source unavailable.')}
  return {id,name:String(actor.name||actor.type).slice(0,64),scope:String(scope),origin:'world',entryKind:entryKind==='entity'?'entity':'setup',actor:row,...(definition?{definition:clone(definition)}:{})}
 }
 export function createEntityTemplate({id,name,type,visual='',definition=null,scope='bank'},cfg){

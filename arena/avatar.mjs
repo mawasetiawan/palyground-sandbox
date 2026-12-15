@@ -117,3 +117,5 @@ export function mountAvatarPreview(container,report=()=>{},{transparent=false}={
 }
 
 export async function validateCharacterAnimationFile(file,cfg,slot){await inspectLocalGLB(file);const source=await loader.parseAsync(await file.arrayBuffer(),'');if(source.animations.length!==1)throw Error('GLB harus berisi tepat satu clip.');const path=cfg.playerModelUrl||defaultRig(cfg),target=await loadGLB(path);if(!target||!compatibleRetargetClips(source,target.scene,{slot}).length)throw Error('Animation rig tidak kompatibel dengan character aktif.');return source.animations[0].name}
+
+export async function parseLocalAnimationGLB(file){await inspectLocalGLB(file);return loader.parseAsync(await file.arrayBuffer(),'')}

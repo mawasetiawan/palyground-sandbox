@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import {ATLAS_SRC,LAYERS} from './library.mjs';
 import {generateBuilding} from './generator.mjs';
 import {buildingIndex,selectBuildingLOD,buildingAttributes} from './world.mjs';
-import {foundationExtras} from './physics.mjs';
+import {foundationExtras,terrainApronTriangles} from './physics.mjs';
 export function createProceduralBuildingWorld(parent,prepare,{onError=()=>{}}={}){
  const group=new THREE.Group();group.name='Procedural GIS buildings';parent.add(group);
  const texture=new THREE.TextureLoader().load(ATLAS_SRC);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.ClampToEdgeWrapping;texture.anisotropy=2;texture.minFilter=THREE.LinearMipmapLinearFilter;
  const solid=new THREE.MeshStandardMaterial({map:texture,roughness:.9,metalness:0,vertexColors:true,side:THREE.DoubleSide}),glass=new THREE.MeshStandardMaterial({map:texture,roughness:.22,metalness:0,transparent:true,opacity:.46,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,vertexColors:true});
- let terrain=null,index=null,live=new Map(),wanted=[],nextScan=0,nextBuild=0,visible=true,hiddenIds=new Set(),disposed=false;const failed=new Set();
+ const apronMaterial=new THREE.MeshStandardMaterial({color:0x788b63,roughness:1,side:THREE.DoubleSide});let terrain=null,index=null,live=new Map(),wanted=[],nextScan=0,nextBuild=0,visible=true,hiddenIds=new Set(),disposed=false;const failed=new Set();
  function drop(id){const e=live.get(id);if(!e)return;e.root.traverse(o=>{if(o.isMesh)o.geometry.dispose()});e.root.removeFromParent();live.delete(id)}
  function clear(){for(const id of [...live.keys()])drop(id);wanted=[];failed.clear();nextScan=nextBuild=0}
  function sync(g){if(terrain===g)return;clear();terrain=g;index=buildingIndex(g)}
@@ -19,7 +19,7 @@ export function createProceduralBuildingWorld(parent,prepare,{onError=()=>{}}={}
  // Level foundation skirt and entry ramp; same triangles used for host collision.
  for(const t of foundationExtras(plan,terrain)){for(const q of t){bins[0].p.push(q[0]-plan.origin[0],q[1]-plan.origin[1],q[2]-plan.origin[2]);bins[0].uv.push(2.5/8,1-(.5/8));bins[0].c.push(.85,.85,.85)}}
  for(let i=0;i<2;i++){const b=bins[i];if(!b.p.length)continue;const m=new THREE.Mesh(makeGeometry(b.p,b.uv,b.c),i?glass:solid);m.userData.areaId=plan.lotId;m.userData.buildingId=id;root.add(m);prepare?.(m,{cast:i===0&&lod===0})}
- drop(id);group.add(root);live.set(id,{root,lod,actual:model.lod,lastSeen:performance.now()});root.visible=visible&&!hiddenIds.has(plan.lotId);return true
+ const apron=terrainApronTriangles(plan,terrain);if(apron.length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(apron.flatMap(t=>t.flatMap(q=>q.map((v,i)=>v-plan.origin[i]))),3));geo.computeVertexNormals();const m=new THREE.Mesh(geo,apronMaterial);m.userData.areaId=plan.lotId;root.add(m);prepare?.(m,{cast:false})}drop(id);group.add(root);live.set(id,{root,lod,actual:model.lod,lastSeen:performance.now()});root.visible=visible&&!hiddenIds.has(plan.lotId);return true
  }
  function update(camera,{player=null,editor=false}={}){if(disposed||!index||!camera)return;const now=performance.now(),p=(!editor&&player)||camera.position;if(!p||!Number.isFinite(p.x+p.z))return;const s=index.settings;
  if(now>=nextScan){nextScan=now+220;const list=index.near(p.x,p.z,s.far+10),selected=[];let high=0,medium=0;for(const row of list){let lod=selectBuildingLOD(row.d,live.get(row.id)?.lod,s);if(lod>=3)continue;if(lod===0&&high++>=12)lod=1;if(lod===1&&medium++>=32)lod=2;if(selected.length>=224)break;selected.push({...row,lod})}wanted=selected;const ids=new Set(wanted.map(r=>r.id));for(const [id,e] of live){if(ids.has(id)){e.lastSeen=now;e.root.visible=visible&&!hiddenIds.has(e.root.userData.areaId)}else{e.root.visible=false;if(now-e.lastSeen>1000||live.size>250)drop(id)}}}
@@ -27,5 +27,5 @@ export function createProceduralBuildingWorld(parent,prepare,{onError=()=>{}}={}
  try{make(row.id,target)}catch(e){failed.add(row.id);onError('Procedural building '+row.id+': '+e.message)}
  }
  function setVisibility(v,hidden=new Set()){visible=v;hiddenIds=hidden;group.visible=v;for(const e of live.values())if(e.root.visible||v)e.root.visible=v&&!hidden.has(e.root.userData.areaId)&&wanted.some(r=>r.id===e.root.userData.buildingId)}
- return {group,sync,update,setVisibility,get live(){return live},dispose(){disposed=true;clear();texture.dispose();solid.dispose();glass.dispose();group.removeFromParent()}}
+ return {group,sync,update,setVisibility,get live(){return live},dispose(){disposed=true;clear();texture.dispose();solid.dispose();glass.dispose();apronMaterial.dispose();group.removeFromParent()}}
 }

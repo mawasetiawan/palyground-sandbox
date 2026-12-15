@@ -1,3 +1,4 @@
+import {routeSamples} from './route-sampling.mjs';
 import {districtDataset,districtActorSignature,districtSettings} from './procedural-building/district.mjs';
 import {teamKey,normalizeTeamRules,normalizeTeamOverride} from './team-policy.mjs?v=0.4.89';
 import {normalizeEnemyBehavior} from './enemy-behavior-policy.mjs?v=0.4.88';
@@ -140,7 +141,7 @@ export function worldItemInstances(layout,c,authoredOnly=false){
 }
 
 // Shared curve samples in local coordinates and transformed world coordinates.
-export function routeSamples(row,world=false){const pts=row.points||[],n=pts.length;if(n<2)return [];const get=i=>pts[row.closed?(i+n)%n:Math.max(0,Math.min(n-1,i))],out=[];for(let i=0;i<(row.closed?n:n-1);i++){const a=get(i-1),b=get(i),c=get(i+1),d=get(i+2),length=Math.hypot(...c.map((v,j)=>(v-b[j])*(row.scale?.[j]||1))),steps=Math.max(1,Math.min(24,Math.ceil(length/.65)));for(let j=0;j<steps;j++){const t=j/steps;out.push(b.map((v,k)=>row.smooth===false?v+(c[k]-v)*t:.5*((2*v)+(-a[k]+c[k])*t+(2*a[k]-5*v+4*c[k]-d[k])*t*t+(-a[k]+3*v-3*c[k]+d[k])*t*t*t)))}}out.push([...get(row.closed?0:n-1)]);if(!world)return out;const [rx,ry,rz]=row.rotation.map(v=>v*Math.PI/180),[sx,sy,sz]=row.scale,[px,py,pz]=row.position;return out.map(p=>{let x=p[0]*sx,y=p[1]*sy,z=p[2]*sz;[x,y]=[x*Math.cos(rz)-y*Math.sin(rz),x*Math.sin(rz)+y*Math.cos(rz)];[x,z]=[x*Math.cos(ry)+z*Math.sin(ry),-x*Math.sin(ry)+z*Math.cos(ry)];[y,z]=[y*Math.cos(rx)-z*Math.sin(rx),y*Math.sin(rx)+z*Math.cos(rx)];return [x+px,y+py,z+pz]})}
+export {routeSamples};
 
 // Spawned traffic actors are derived at runtime, not inserted into saved map rows.
 const runtimeRowsCache=new WeakMap();

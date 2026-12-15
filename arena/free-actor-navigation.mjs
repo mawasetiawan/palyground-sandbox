@@ -13,21 +13,21 @@ export function freeNavigate(w,p,s,g,now,{probe,segment,project=x=>x,step=.7,awa
  let n=s.freeNav;if(!n||now-n.at>1300||dist(p,n.last)>5){n={at:now,last:point(p),progress:point(p),progressAt:now,path:[],goal:point(g),next:0,output:[0,0],side:s.side||1};s.freeNav=n}n.at=now;n.last=point(p);
  const walk=(a,b)=>{const q=project(b);if(dist(q,b)>.12)return false;if(segment)return segment({...p,...a},q);const [x,z]=unit(a,q);return probe({...p,...a},x,z,dist(a,q))>=.85?{y:a.y||0}:false};
  const check=(a,b,max=1.2)=>{const d=dist(a,b);if(d<.001)return true;const f=Math.min(1,max/d);return !!walk(a,{x:a.x+(b.x-a.x)*f,y:a.y||0,z:a.z+(b.z-a.z)*f})};
- if(dist(p,n.progress)>.35){n.progress=point(p);n.progressAt=now}const stuck=now-n.progressAt>1100;
- if(dist(g,n.goal)>2.4){n.path=[];n.search=null;n.goal=point(g);n.next=0}
+ if(dist(p,n.progress)>.35){n.progress=point(p);n.progressAt=now}const stuck=Math.hypot(...n.output)>.2&&now-n.progressAt>1100;if(n.search&&!stuck)n.progressAt=now;
+ if(dist(g,n.goal)>(n.path.length||n.search?4.5:2.4)){n.path=[];n.search=null;n.goal=point(g);n.next=0}
  if(now<n.next&&!stuck)return n.output;n.next=now+160;
  // Keep a detour until a real direct segment is clear. Do not switch sides every frame.
  while(n.path.length&&dist(p,n.path[0])<.32)n.path.shift();
- if(check(p,g,1.25)&&(!n.path.length||dist(p,g)<2.4||check(p,g,2.2))&&!stuck){n.path=[];n.search=null;n.goal=point(g);n.output=unit(p,g);return n.output}
+ if(check(p,g,1.25)&&(!n.path.length&&!n.search||dist(p,g)<=1.25)&&!stuck){n.path=[];n.search=null;n.goal=point(g);n.output=unit(p,g);return n.output}
  if(n.path.length){if(check(p,n.path[0],1.25)&&!stuck){n.output=unit(p,n.path[0]);return n.output}n.path=[];n.search=null}
  if(stuck){n.progress=point(p);n.progressAt=now;n.search=null;n.side*=-1}
  if(!n.search&&now>=(n.retryAt||0))n.search=search(p,g,clamp(step,.38,.85));
  if(n.search){const found=advanceSearch(n.search,walk,budget(w));if(found){n.search=null;n.path=found.path;n.retryAt=now+(n.path.length?0:650);if(n.path.length){n.output=unit(p,n.path[0]);return n.output}}}
  // During planning, wait rather than oscillate into a wall. Search resumes next decision.
- n.output=[0,0];return n.output
+ n.output=[0,0];n.progressAt=now;return n.output
 }
 // Sample actual leader motion. A bounded breadcrumb trail follows traversed corners,
 // not a straight line through a building or into the leader's capsule.
-export function updateLeaderTrail(s,leader,now){const p=point(leader),old=s.trail?.at(-1);if(!old||old.teleport!==leader.teleportSeq||dist(old,p)>12||now-old.at>5000)s.trail=[];if(!s.trail.length||dist(s.trail.at(-1),p)>.55){s.trail.push({...p,at:now,teleport:leader.teleportSeq});if(s.trail.length>72)s.trail.shift()}return s.trail}
+export function updateLeaderTrail(s,leader,now){const p=point(leader),old=s.trail?.at(-1);if(!old||old.teleport!==leader.teleportSeq||dist(old,p)>12||now-old.at>30000)s.trail=[];if(!s.trail.length||dist(s.trail.at(-1),p)>.55){s.trail.push({...p,at:now,teleport:leader.teleportSeq});if(s.trail.length>72)s.trail.shift()}return s.trail}
 export function followTrailGoal(s,leader,follow){const trail=s.trail||[];let q=point(leader),remaining=follow;for(let i=trail.length-1;i>=0;i--){const p=trail[i],d=dist(q,p);if(d>=remaining&&d>.001){const f=remaining/d;return {x:q.x+(p.x-q.x)*f,y:q.y+(p.y-q.y)*f,z:q.z+(p.z-q.z)*f}}remaining-=d;q=p}return trail.length>1?q:point(leader)}
 export function trailDetourGoal(s,p,g,canReach){const trail=s.trail||[];if(!canReach||trail.length<3)return g;let best=null;for(let i=trail.length-1;i>=Math.max(0,trail.length-18);i--){const q=trail[i],d=dist(p,q);if(d<.5||d>5||dist(q,g)>dist(p,g)+2.5)continue;if(canReach(p,q)){best=q;break}}return best||g}

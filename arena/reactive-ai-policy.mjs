@@ -49,10 +49,10 @@ function setAttack(s,target,now,profile){s.attackTarget=target;s.attackUntil=now
 function recruit(w,id,p,target,now,profile,profileFor){
  if(!roll(profile.recruitChance??.5,salt(w,id,'recruit',now)))return 0;
  let n=0;const rows=Object.entries(w.players||{}).filter(([k,q])=>k!==id&&q.aiSource&&q.hp>0&&!q.possession&&!q.held&&dist(p,q)<=(profile.recruitRadius??8)&&Math.abs((p.y||0)-(q.y||0))<1.5).sort((a,b)=>dist(p,a[1])-dist(p,b[1])||a[0].localeCompare(b[0]));
- for(const [k,q] of rows){if(n>=(profile.recruitLimit??3))break;const qp=profileFor(q);if(!qp||qp.behavior==='ally'||!reactiveLOD(w,q,qp))continue;const t=state(q);if(t.attackUntil>now||t.fleeUntil>now||!roll(qp.recruitAcceptChance??.65,salt(w,k,'help:'+id,now)))continue;setAttack(t,target,now,qp);n++}if(n)vehicleEntryFeedback(p,'recruit',now);return n
+ for(const [k,q] of rows){if(n>=(profile.recruitLimit??3))break;const qp=profileFor(q);if(!qp||qp.role==='ally'||!reactiveLOD(w,q,qp))continue;const t=state(q);if(t.attackUntil>now||t.fleeUntil>now||!roll(qp.recruitAcceptChance??.65,salt(w,k,'help:'+id,now)))continue;setAttack(t,target,now,qp);n++}if(n)vehicleEntryFeedback(p,'recruit',now);return n
 }
 function annoy(w,id,p,attacker,now,profile,profileFor,kind){
- const q=w.players?.[attacker];if(!isHuman(q)||!reactiveLOD(w,p,profile))return false;const s=state(p);
+ const q=w.players?.[attacker];if(!isHuman(q)||p.teamId&&p.teamId===q.teamId&&w.teams?.[p.teamId]?.friendlyFire!==true||!reactiveLOD(w,p,profile))return false;const s=state(p);
  if(s.attackTarget===attacker&&s.attackUntil>now)return true;
  let a=s.anger.get(attacker);if(!a||now-a.last>10000)a={hits:0,last:now,decided:false};a.last=now;if(kind==='hit')a.hits++;s.anger.set(attacker,a);
  if(kind==='hit'&&a.hits<(profile.annoyanceHits??2)||a.decided)return false;
@@ -82,7 +82,7 @@ export function reactiveInput(w,id,p,c,profile,base,now,probe,resolveCar,profile
  }
  if(s.dodgeUntil>now){const [x,z]=safeDirection(p,s.dodgeX,s.dodgeZ,probe);const jump=s.jumpPending&&p.grounded;s.jumpPending=false;p.aiState=jump?'vehicle_jump':'vehicle_dodge';return {...base,x,z,walk:false,jump:(p.jump||0)+(jump?1:0)}}
  if(s.fleeUntil>now){const [x,z]=safeDirection(p,s.fleeX,s.fleeZ,probe);p.aiState='run_from_vehicle';vehicleEntryFeedback(p,'flee',now);return {...base,x,z,walk:false}}
- const target=reactiveMeleeTarget(p,now),q=target&&w.players?.[target];if(target&&(!isHuman(q)||!canTarget(q)||dist(p,q)>(profile.retaliationRadius??8)*1.5||Math.abs((p.y||0)-(q.y||0))>(c.playerHeight||1.65)*.75)){s.attackUntil=0;s.attackTarget=null;return null}
+ if(profile.role==='enemy'){s.attackTarget=null;s.attackUntil=0;return null}const target=reactiveMeleeTarget(p,now),q=target&&w.players?.[target];if(target&&(!isHuman(q)||p.teamId&&p.teamId===q.teamId&&w.teams?.[p.teamId]?.friendlyFire!==true||!canTarget(q)||dist(p,q)>(profile.retaliationRadius??8)*1.5||Math.abs((p.y||0)-(q.y||0))>(c.playerHeight||1.65)*.75)){s.attackUntil=0;s.attackTarget=null;return null}
  if(q){const d=dist(p,q),reach=(c.meleeRadius||1.5)+(c.playerRadius||.38),ready=now>=(p.cooldown||0),[x,z]=d>reach*.85?safeDirection(p,q.x-p.x,q.z-p.z,probe):[0,0];p.aiState=d<=reach?'retaliate_melee':'retaliate_chase';return {...base,x,z,walk:false,aim:Math.atan2(q.x-p.x,q.z-p.z),hit:(p.hit||0)+(d<=reach&&ready&&!p.held?1:0)}}
  return null
 }

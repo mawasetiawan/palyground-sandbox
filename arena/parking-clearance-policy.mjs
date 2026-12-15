@@ -21,3 +21,17 @@ export function roadPolygonDistance(p,f,poly){
  if(poly.some(inBox)||corners.some(q=>{const sides=poly.map((a,i)=>cross(a,poly[(i+1)%poly.length],q));return sides.every(v=>v>=-1e-8)||sides.every(v=>v<=1e-8)}))return 0;
  return Math.min(...poly.map((a,i)=>roadFootprintDistance(p,f,a,poly[(i+1)%poly.length])));
 }
+
+// Separating-axis test on actual oriented footprints; margin is total required gap.
+export function parkingOverlap(a,fa,b,fb,margin=.25){const A=parkingCorners(a,fa),B=parkingCorners(b,fb);for(const angle of [a.angle||0,b.angle||0])for(const [x,z] of [[Math.cos(angle),-Math.sin(angle)],[Math.sin(angle),Math.cos(angle)]]){const u=A.map(p=>p.x*x+p.z*z),v=B.map(p=>p.x*x+p.z*z);if(Math.max(...u)+margin<=Math.min(...v)||Math.max(...v)+margin<=Math.min(...u))return false}return true}
+export function parkingConflict(p,f,other,g,spacing=0){
+ if(p.id&&p.id===other.spawnPointId)return true;
+ if(Math.abs((p.y||0)-(other.y||0))>=Math.max(2,other.height||0,p.height||0))return false;
+ if(parkingOverlap(p,f,other,g,.25))return true;
+ if(p.roadId&&p.roadId===other.roadId&&p.lane===other.lane){const a=p.angle||0,dx=other.x-p.x,dz=other.z-p.z,along=Math.abs(dx*Math.sin(a)+dz*Math.cos(a)),across=Math.abs(dx*Math.cos(a)-dz*Math.sin(a)),long=(f.maxZ-f.minZ+g.maxZ-g.minZ)*.5+.35,wide=(f.maxX-f.minX+g.maxX-g.minX)*.5;
+ if(Number.isFinite(p.s)&&Number.isFinite(other.s)&&Math.abs(p.s-other.s)<Math.max(spacing,long)&&across<wide+1)return true;
+ if(across<wide+.5&&along<Math.max(long,spacing))return true}
+ return false
+}
+// Prefer a free longitudinal region, while keeping bounded near-observer interest.
+export function spreadParkingPoints(points,occupied=[],limit=64){const rows=points.slice(),out=[],used=occupied.slice();while(rows.length&&out.length<limit){let best=0,score=-Infinity;for(let i=0;i<rows.length;i++){const p=rows[i],same=used.filter(q=>q.roadId===p.roadId&&q.lane===p.lane),gap=same.length?Math.min(...same.map(q=>Math.hypot(q.x-p.x,q.z-p.z))):60,n=Math.min(60,gap)-.05*(p.d||0);if(n>score){score=n;best=i}}const p=rows.splice(best,1)[0];out.push(p);used.push(p)}return out}

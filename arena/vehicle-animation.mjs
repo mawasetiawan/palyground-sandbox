@@ -5,11 +5,14 @@ export function createVehicleAnimation(root,clips,config){
  const mixer=new THREE.AnimationMixer(root),names=clips.map(c=>c.name),actions={};
  for(const phase of ['enter','exit','idle','move']){const name=vehicleClipName(names,phase,config?.[phase]),clip=clips.find(c=>c.name===name);if(clip)actions[phase]=mixer.clipAction(clip)}
  for(const id of ['fl','fr','rl','rr']){const phase='enter_'+id,name=config?.[phase],clip=clips.find(c=>c.name===name);if(clip)actions[phase]=mixer.clipAction(clip)}
- let active=null,key='',exit=null,lastExitStamp=null,lastEnterStamp=null,activeOnce=false;
+ let active=null,key='',exit=null,lastExitStamp=null,lastEnterStamp=null,activeOnce=false;const doorEvents=new Map();
  const eventActions=new Set(Object.entries(actions).filter(([k])=>k==='exit'||k.startsWith('enter')).map(([,a])=>a));
  function begin(action,once,next){mixer.stopAllAction();active=action;key=next;activeOnce=once;active.reset();active.enabled=true;active.paused=false;active.setEffectiveTimeScale(1).setEffectiveWeight(1);active.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,once?1:Infinity);active.clampWhenFinished=once;active.play()}
  function sample(action,t){action.paused=true;action.time=Math.min(action.getClip().duration,Math.max(0,t)*action.getClip().duration);mixer.update(0)}
- return {update(p,o,d,now,dt){
+ return {update(p,o,d,now,dt,occupants=[]){
+  const entering=occupants.filter(a=>a.possession?.phase==='enter'&&!a.possession.enterStaging),wanted=new Map();for(const a of entering){const s=a.possession,action=actions['enter_'+String(s.doorId||'').toLowerCase()]||actions.enter;if(action&&!wanted.has(action))wanted.set(action,{stamp:s.phaseAt,duration:d.entryDoors?.[s.doorId]?.enterSeconds||d.enterSeconds})}
+  if(wanted.size){if(active){active.stop();active=null;key='';activeOnce=false}for(const [action] of doorEvents)if(!wanted.has(action)){action.stop();doorEvents.delete(action)}for(const [action,event] of wanted){if(doorEvents.get(action)!==event.stamp){action.reset();action.enabled=true;action.setEffectiveWeight(1).setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();doorEvents.set(action,event.stamp)}action.paused=true;action.time=Math.max(0,Math.min(1,(now-event.stamp)/1000/Math.max(.1,event.duration)))*action.getClip().duration}mixer.update(0);return}if(doorEvents.size){for(const [action] of doorEvents)action.stop();doorEvents.clear()}
+
   const raw=p?.possession?.phase,phase=raw==='enter'&&p.possession.enterStaging?'approach':raw,stamp=phase==='exit'?p.possession.phaseAt:o.vehicleExitAt;
   if(Number.isFinite(stamp)&&stamp!==lastExitStamp&&now-stamp>=-250&&now-stamp<=((o.vehicleExitDuration??d.exitSeconds)+.5)*1000){lastExitStamp=stamp;exit={stamp,elapsed:0,completed:false}}
   if(['active','enter','approach'].includes(phase))exit=null;

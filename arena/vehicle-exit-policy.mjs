@@ -3,7 +3,7 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function findVehicleExit(marker,center,angle,reach,step,accept,maxCandidates=Infinity,scan=null,canWork=()=>true){
  if(!marker||![marker.x,marker.y,marker.z].every(Number.isFinite))return null;
  let count=0,index=0;const first=scan?.cursor||0;
- const check=q=>{const i=index++;if(i<first)return null;if(count>=maxCandidates||!canWork())return false;count++;if(scan)scan.cursor=index;return accept(q)};
+ const check=q=>{const i=index++;if(i<first)return null;if(count>=maxCandidates||!canWork())return false;count++;if(scan)scan.cursor=index;return accept(q)||null};
  const direct=check(marker);if(direct===false)return null;if(direct)return direct;
  let dx=marker.x-center.x,dz=marker.z-center.z,n=Math.hypot(dx,dz);if(n<1e-5){dx=-Math.cos(angle||0);dz=Math.sin(angle||0);n=1}
  const distance=Math.max(0,Math.min(120,reach)),stride=Math.max(.1,step,distance/80),ux=dx/n,uz=dz/n,tx=-uz,tz=ux;

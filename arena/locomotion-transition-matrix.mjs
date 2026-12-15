@@ -1,7 +1,7 @@
 // Locomotion visual transition permissions, independent of authoritative movement.
-export const MATRIX_STATES=Object.freeze(['idle','walk','run','move','jump','fall','land','dash_loop','prone_idle','fly_idle','fly_move']);
-export const MATRIX_LABELS={idle:'Idle',walk:'Walk',run:'Run',move:'Move fallback',jump:'Jump',fall:'Fall',land:'Land',dash_loop:'Dash',prone_idle:'Prone',fly_idle:'Fly Idle',fly_move:'Fly Move'};
-const states=new Set(MATRIX_STATES),ground=new Set(['idle','walk','run','move']),flight=new Set(['fly_idle','fly_move']);
+export const MATRIX_STATES=Object.freeze(['idle','walk','run','sprint','move','jump','fall','land','dash_loop','prone_idle','fly_idle','fly_move']);
+export const MATRIX_LABELS={idle:'Idle',walk:'Walk',run:'Run',sprint:'Sprint',move:'Move fallback',jump:'Jump',fall:'Fall',land:'Land',dash_loop:'Dash',prone_idle:'Prone',fly_idle:'Fly Idle',fly_move:'Fly Move'};
+const states=new Set(MATRIX_STATES),ground=new Set(['idle','walk','run','sprint','move']),flight=new Set(['fly_idle','fly_move']);
 export const matrixKey=(a,b)=>'transition_'+a+'_'+b;
 export const matrixCategory=s=>ground.has(s)?'Ground':flight.has(s)?'Fly':['jump','fall','land'].includes(s)?'Air':s==='dash_loop'?'Dash':'Prone';
 export const isMatrixState=s=>states.has(s);
@@ -14,7 +14,7 @@ const normalized=rows=>{const sum=rows.reduce((n,r)=>n+r.weight,0);return sum?ro
 // Resolve a shortest allowed route only through compatible ground or flight poses.
 // Intermediate nodes require a real available clip; no fabricated state or physics write.
 export function matrixRoute(cfg,from,to,env,resolve){
- const candidates=ground.has(to)?['walk','idle','run','move']:flight.has(to)?['fly_idle','fly_move']:[];
+ const candidates=ground.has(to)?['walk','idle','run','sprint','move']:flight.has(to)?['fly_idle','fly_move']:[];
  const queue=[[from]],seen=new Set([from]);while(queue.length){const path=queue.shift(),a=path.at(-1);
   if(a!==from&&matrixAllows(cfg,a,to,env))return [...path,to];
   for(const b of candidates){if(b===to||seen.has(b)||!matrixAllows(cfg,a,b,env)||!resolve(b)?.length)continue;seen.add(b);queue.push([...path,b])}

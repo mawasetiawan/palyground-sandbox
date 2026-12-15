@@ -1,11 +1,12 @@
+import {migrateActorFaction} from './actor-faction-policy.mjs?v=0.4.88';
 import {linkedVehicle,diffClassPatch} from './vehicle-class-inheritance.mjs?v=0.4.81';
 import {isVehicleDefinition} from './vehicle-class-storage.mjs?v=0.4.72';
 import {ENTITY_TYPES} from './entity-class-policy.mjs?v=0.4.61';
 import {effectiveItemDefinition,normalizeActor,normalizeDefinition,serializeWorldLayout,MAX_AI_ACTORS,MAX_ITEM_DEFINITIONS} from './world-config.mjs?v=0.4.17';
 export const RACK_KEY='rb3.objectTemplates.v1',RACK_LIMIT=128;
-const clone=v=>JSON.parse(JSON.stringify(v)),schema='roundbox.object-template-rack/1',types=['scene','item','spawn','npc','enemy','ai_spawner','route',...ENTITY_TYPES];
+const clone=v=>JSON.parse(JSON.stringify(v)),schema='roundbox.object-template-rack/1',types=['scene','item','spawn','npc','enemy','ally','ai_spawner','route',...ENTITY_TYPES];
 function validId(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{1,48}$/.test(v)}
-export function validateRack(raw){if(raw?.entries?.some(t=>t.actor?.type==='vehicle'))raw={...raw,entries:raw.entries.map(t=>{if(t.actor?.type!=='vehicle')return t;if(!isVehicleDefinition(t.vehicleDefinition))throw Error('Invalid vehicle class template');const {vehicleDefinition,...rest}=t;return {...rest,actor:{...t.actor,type:'item'},definition:vehicleDefinition}})};if(raw?.schema!==schema||!Array.isArray(raw.entries)||raw.entries.length>RACK_LIMIT)throw Error('Invalid object rack; original data preserved.');const seen=new Set();for(const t of raw.entries){if(!validId(t?.id)||seen.has(t.id)||typeof t.name!=='string'||!t.name.trim()||t.name.length>64||typeof t.scope!=='string'||t.entryKind!==undefined&&!['entity','setup'].includes(t.entryKind)||!types.includes(t.actor?.type)||!validId(t.actor.id)||t.actor.type==='item'&&!t.definition)throw Error('Invalid object template; original data preserved.');seen.add(t.id)}return raw}
+export function validateRack(raw){if(raw?.entries?.some(t=>t.actor?.type==='vehicle'))raw={...raw,entries:raw.entries.map(t=>{if(t.actor?.type!=='vehicle')return t;if(!isVehicleDefinition(t.vehicleDefinition))throw Error('Invalid vehicle class template');const {vehicleDefinition,...rest}=t;return {...rest,actor:{...t.actor,type:'item'},definition:vehicleDefinition}})};if(raw?.schema!==schema||!Array.isArray(raw.entries)||raw.entries.length>RACK_LIMIT)throw Error('Invalid object rack; original data preserved.');raw={...raw,entries:raw.entries.map(t=>t?.actor?{...t,actor:migrateActorFaction(t.actor)}:t)};const seen=new Set();for(const t of raw.entries){if(!validId(t?.id)||seen.has(t.id)||typeof t.name!=='string'||!t.name.trim()||t.name.length>64||typeof t.scope!=='string'||t.entryKind!==undefined&&!['entity','setup'].includes(t.entryKind)||!types.includes(t.actor?.type)||!validId(t.actor.id)||t.actor.type==='item'&&!t.definition)throw Error('Invalid object template; original data preserved.');seen.add(t.id)}return raw}
 export function readRack(storage=localStorage){const text=storage.getItem(RACK_KEY);if(text===null)return {schema,entries:[]};try{return validateRack(JSON.parse(text))}catch(e){throw Error('Object rack cannot be read. Export/recover original storage before editing: '+e.message)}}
 export function writeRack(doc,storage=localStorage){doc=validateRack(doc);const text=JSON.stringify({...doc,entries:doc.entries.map(t=>{if(!isVehicleDefinition(t.definition)||t.actor.type!=='item')return t;const {definition,...rest}=t;return {...rest,actor:{...t.actor,type:'vehicle'},vehicleDefinition:definition}})});if(new Blob([text]).size>2*1024*1024)throw Error('Object rack exceeds 2 MiB; no changes saved.');storage.setItem(RACK_KEY,text);return doc}
 export const isBankEntity=t=>t?.origin==='class'||t?.origin!=='world'&&t?.entryKind==='entity'&&t?.actor?.id==='template';
@@ -17,7 +18,7 @@ export function makeTemplate(layout,actor,cfg,scope,id,entryKind='setup'){
  return {id,name:String(actor.name||actor.type).slice(0,64),scope:String(scope),origin:'world',entryKind:entryKind==='entity'?'entity':'setup',actor:row,...(definition?{definition:clone(definition)}:{})}
 }
 export function createEntityTemplate({id,name,type,visual='',definition=null,scope='bank'},cfg){
- if(!validId(id)||typeof name!=='string'||!name.trim()||!['scene','item','spawn','npc','enemy','ai_spawner',...ENTITY_TYPES].includes(type))throw Error('Invalid entity definition');
+ if(!validId(id)||typeof name!=='string'||!name.trim()||!['scene','item','spawn','npc','enemy','ally','ai_spawner',...ENTITY_TYPES].includes(type))throw Error('Invalid entity definition');
  if(type==='item'&&!definition)throw Error('Select an item definition');
  const d=type==='item'?normalizeDefinition({...definition,id:'definition'},cfg):null;
  const actor=normalizeActor({id:'template',type,name:name.trim().slice(0,64),defId:d?.id,visual,collision:type==='scene'&&visual?'mesh':'off',position:[0,0,0]},cfg.arena);
@@ -26,7 +27,7 @@ export function createEntityTemplate({id,name,type,visual='',definition=null,sco
 }
 const equalDefinition=(a,b)=>{const {id:ai,...aa}=a,{id:bi,...bb}=b;return JSON.stringify(aa)===JSON.stringify(bb)};
 export function instantiateTemplate(template,layout,cfg,{actorId,definitionId,position,scope,lobbyOnly=false,clearRoute=false}){
- validateRack({schema,entries:[template]});const a=clone(template.actor);
+ template=validateRack({schema,entries:[template]}).entries[0];const a=clone(template.actor);
  if(!validId(actorId)||layout.actors.some(r=>r.id===actorId))throw Error('Fresh actor ID required.');if(lobbyOnly&&!['scene','spawn'].includes(a.type))throw Error('This actor type is not allowed in Lobby.');
  if(layout.actors.length>=64)throw Error('Maximum 64 actors.');const next={...layout,actors:layout.actors.slice(),definitions:layout.definitions.slice()};a.id=actorId;a.name=template.name;a.position=position.slice();delete a.itemAttributeGroup;if(template.entryKind==='entity')a.entityClassId=template.id;
  if(a.ai?.routeId&&(template.scope!==scope||!layout.actors.some(r=>r.type==='route'&&r.id===a.ai.routeId))){if(!clearRoute)throw Error('Template route belongs to another map. Confirm to place without that route.');a.ai.routeId=''}

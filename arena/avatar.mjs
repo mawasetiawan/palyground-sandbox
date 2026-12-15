@@ -1,3 +1,4 @@
+import {glbAnimationOnly,assertAnimationScene,glbJSON} from './animation-upload-policy.mjs?v=0.4.77-r2';
 import {GROUND_GAITS,groundGait} from './published-gait-policy.mjs?v=0.4.77';
 import {convertBoneTranslation,convertBoneScale,rigLengthRatio} from './bone-proportion-policy.mjs?v=0.4.55';
 import {playerRigKey} from './player-rig-policy.mjs?v=0.4.19';
@@ -117,6 +118,6 @@ export function mountAvatarPreview(container,report=()=>{},{transparent=false}={
  function draw(t){if(disposed)return;frame=requestAnimationFrame(draw);mixer?.update(Math.min(.05,(t-last)/1000));last=t;camera.position.set(center.x+Math.sin(yaw)*zoom,center.y+zoom*.18,center.z+Math.cos(yaw)*zoom);camera.lookAt(center);renderer.render(scene,camera)}frame=requestAnimationFrame(draw);return{setAvatar,setHues(parts){applyAvatarHues(model,parts)},play,resetView(){yaw=.4;zoom=fitDistance},dispose(){disposed=true;generation++;cancelAnimationFrame(frame);resize.disconnect();previewExpression?.dispose();mixer?.stopAllAction();releaseAvatarHues(model);model?.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose?.()});fallback.geometry.dispose();fallback.material.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove()}}
 }
 
-export async function validateCharacterAnimationFile(file,cfg,slot){await inspectLocalGLB(file);const source=await loader.parseAsync(await file.arrayBuffer(),'');if(source.animations.length!==1)throw Error('GLB harus berisi tepat satu clip.');const path=cfg.playerModelUrl||defaultRig(cfg),target=await loadGLB(path);if(!target||!compatibleRetargetClips(source,target.scene,{slot}).length)throw Error('Animation rig tidak kompatibel dengan character aktif.');return source.animations[0].name}
+export async function validateCharacterAnimationFile(file,cfg,slot){const source=await parseLocalAnimationGLB(file);const path=cfg.playerModelUrl||defaultRig(cfg),target=await loadGLB(path);if(!target||!compatibleRetargetClips(source,target.scene,{slot}).length)throw Error('Animation rig tidak kompatibel dengan character aktif.');return source.animations[0].name}
 
-export async function parseLocalAnimationGLB(file){await inspectLocalGLB(file);return loader.parseAsync(await file.arrayBuffer(),'')}
+export async function parseLocalAnimationGLB(file){if(!file||file.size>10*1024*1024||!file.name.toLowerCase().endsWith('.glb'))throw Error('Pilih GLB maksimal 10 MB.');const bytes=await file.arrayBuffer(),doc=glbJSON(bytes);glbAnimationOnly(doc);if([...(doc.buffers||[]),...(doc.images||[])].some(x=>x.uri&&!x.uri.startsWith('data:')))throw Error('GLB harus self-contained.');return assertAnimationScene(await loader.parseAsync(bytes,''))}

@@ -1,5 +1,5 @@
 export const VEHICLE_SOUND_KEYS=['vehicleIdle','vehicleMove','vehicleBrake','vehicleSkid','vehicleReverse','vehicleStart','vehicleStop','vehicleImpact','vehicleHorn'];
-export const VEHICLE_CLIP_KEYS=['enter','enter_fl','enter_fr','enter_rl','enter_rr','exit','idle','move'];
+export const VEHICLE_CLIP_KEYS=['enter_fl','enter_fr','enter_rl','enter_rr','idle','move'];
 const clamp=(v,d,a,b)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):d;
 const path=(v,re)=>typeof v==='string'&&v.length<=500&&/^assets\/[a-zA-Z0-9_ ./%-]+$/.test(v)&&!v.split('/').some(s=>!s||s==='.'||s==='..')&&re.test(v)?v:'';
 export function normalizeVehicleSounds(raw={}){const out={};for(const key of VEHICLE_SOUND_KEYS){const v=raw?.[key];if(!v||typeof v!=='object')continue;out[key]={enabled:v.enabled!==false,source:path(v.source,/\.(wav|mp3|ogg|m4a|aac|flac|opus)$/i),volume:clamp(v.volume,1,0,2),pitch:clamp(v.pitch,1,.65,1.5),range:clamp(v.range,22,2,100),speedPitch:v.speedPitch!==false}}return out}

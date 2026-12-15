@@ -1,3 +1,4 @@
+import {districtDataset} from './procedural-building/district.mjs';
 // Map-space X/Z only; 0.25 m quantization. No Three.js or model geometry.
 const STEP=4,CELL=128;
 const color=(v,d)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:d;
@@ -13,7 +14,7 @@ export function addMapFeature(index,kind,points,style,width=0,priority=0){
 }
 export function visibleMapFeatures(index,x,z,span,up=0){const half=span*.5*(Math.abs(Math.sin(up))+Math.abs(Math.cos(up))),l=x-half,t=z-half,r=x+half,b=z+half,seen=new Set(),out=[];const test=row=>{if(seen.has(row.id))return;seen.add(row.id);const q=row.bounds;if(q[0]<=r&&q[1]<=b&&q[2]>=l&&q[3]>=t)out.push(row)};for(let j=Math.floor(t/CELL);j<=Math.floor(b/CELL);j++)for(let i=Math.floor(l/CELL);i<=Math.floor(r/CELL);i++)for(const row of index.bins.get(i+','+j)||[])test(row);for(const row of index.large)test(row);return out}
 export function* vectorFeatures(layout,dataset,{routeSamples,gisRoadProfile,gisSettings}){
- const g=dataset?.gis||layout?.gis,settings=gisSettings(layout?.gisSettings),styles=new Map(),road=(r,isGIS)=>{let s=r.road||{};if(isGIS){const key=[s.width,s.mark,s.color].join('|');if(!styles.has(key))styles.set(key,gisRoadProfile(s,settings));s=styles.get(key)}return s};
+ const settings=gisSettings(layout?.gisSettings);dataset=districtDataset(dataset,settings,layout);const g=dataset?.gis||layout?.gis,styles=new Map(),road=(r,isGIS)=>{let s=r.road||{};if(isGIS){const key=[s.width,s.mark,s.color].join('|');if(!styles.has(key))styles.set(key,gisRoadProfile(s,settings));s=styles.get(key)}return s};
  for(const r of dataset?.roads||[]){if(!settings.roads)break;const s=road(r,true);yield {kind:'road',points:r.points,color:s.color,width:s.width,priority:s.layerPriority||0}}
  for(const r of layout?.actors||[]){if(r.type!=='route'||!r.road?.enabled||r.minimapVisible===false)continue;const isGIS=!!g&&r.id.startsWith('gisroad_');if(isGIS&&!settings.roads)continue;const s=road(r,isGIS);yield {kind:'road',points:routeSamples(r,true),color:s.color,width:s.width,priority:s.layerPriority||0}}
  if(settings.areas)for(const b of g?.buildings||[]){const s=layout?.areaConfig?.overrides?.[b.id];yield {kind:'building',points:b.points,color:s?.color||'#b9ad99'}}

@@ -1,10 +1,11 @@
+import {isolateDoorClip} from './vehicle-door-animation-policy.mjs?v=0.4.76';
 import * as THREE from 'three';
 import {vehicleClipName} from './vehicle-rig-policy.mjs?v=0.4.12';
 // Only a stable entry/exit event can start a one-shot. Approach staging is not Enter.
 export function createVehicleAnimation(root,clips,config){
  const mixer=new THREE.AnimationMixer(root),names=clips.map(c=>c.name),actions={};
  for(const phase of ['enter','exit','idle','move']){const name=vehicleClipName(names,phase,config?.[phase]),clip=clips.find(c=>c.name===name);if(clip)actions[phase]=mixer.clipAction(clip)}
- for(const id of ['fl','fr','rl','rr']){const phase='enter_'+id,name=config?.[phase],clip=clips.find(c=>c.name===name);if(clip)actions[phase]=mixer.clipAction(clip)}
+ for(const id of ['fl','fr','rl','rr']){const phase='enter_'+id,name=config?.[phase],clip=clips.find(c=>c.name===name),doorClip=isolateDoorClip(clip);if(doorClip)actions[phase]=mixer.clipAction(doorClip)}
  let active=null,key='',exit=null,lastExitStamp=null,lastEnterStamp=null,activeOnce=false;const doorEvents=new Map();
  const eventActions=new Set(Object.entries(actions).filter(([k])=>k==='exit'||k.startsWith('enter')).map(([,a])=>a));
  function begin(action,once,next){mixer.stopAllAction();active=action;key=next;activeOnce=once;active.reset();active.enabled=true;active.paused=false;active.setEffectiveTimeScale(1).setEffectiveWeight(1);active.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,once?1:Infinity);active.clampWhenFinished=once;active.play()}

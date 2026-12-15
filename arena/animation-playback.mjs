@@ -3,9 +3,9 @@ import {isDirectionalWalk,WALK_DIRECTIONS} from './aim-walk.mjs?v=0.3.91';
 import {sanitizeTransition,defaultBlend} from './animation-transition-rules.mjs?v=0.3.91';
 import {sanitizeCurve} from './animation-curve-policy.mjs?v=0.3.87';
 // Visual playback settings and per-player one-shot continuation. No authoritative simulation writes.
-export const PLAYBACK_SLOTS=['idle','move','walk',...WALK_DIRECTIONS.map(d=>d.id),'run','fly_idle','fly_move','dash_loop','prone_idle','jump','fall','land','hit','throw','pickup','holding','holding_small','holding_heavy','hit_reaction','hit_damage','hit_crouch','hit_fall','navigation_failed','charge','interact','death',...POSSESSION_SLOTS.map(s=>s.id)];
+export const PLAYBACK_SLOTS=['idle','move','walk',...WALK_DIRECTIONS.map(d=>d.id),'run','sprint','fly_idle','fly_move','dash_loop','prone_idle','jump','fall','land','hit','throw','pickup','holding','holding_small','holding_heavy','hit_reaction','hit_damage','hit_crouch','hit_fall','navigation_failed','charge','interact','death',...POSSESSION_SLOTS.map(s=>s.id)];
 export const PLAYBACK_MODES=['loop','once','hold'];
-export const DEFAULT_MODES=Object.freeze({idle:'loop',move:'loop',walk:'loop',run:'loop',fly_idle:'loop',fly_move:'loop',dash_loop:'loop',prone_idle:'loop',jump:'once',fall:'loop',land:'once',hit:'once',throw:'once',pickup:'once',holding:'loop',holding_small:'loop',holding_heavy:'loop',hit_reaction:'once',hit_damage:'once',hit_crouch:'once',hit_fall:'once',navigation_failed:'once',charge:'loop',interact:'once',death:'hold',...Object.fromEntries(POSSESSION_SLOTS.map(s=>[s.id,s.mode]))});
+export const DEFAULT_MODES=Object.freeze({idle:'loop',move:'loop',walk:'loop',run:'loop',sprint:'loop',fly_idle:'loop',fly_move:'loop',dash_loop:'loop',prone_idle:'loop',jump:'once',fall:'loop',land:'once',hit:'once',throw:'once',pickup:'once',holding:'loop',holding_small:'loop',holding_heavy:'loop',hit_reaction:'once',hit_damage:'once',hit_crouch:'once',hit_fall:'once',navigation_failed:'once',charge:'loop',interact:'once',death:'hold',...Object.fromEntries(POSSESSION_SLOTS.map(s=>[s.id,s.mode]))});
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 export function playbackSettings(raw){

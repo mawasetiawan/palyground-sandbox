@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {vehicleSleepTick,vehicleSleeping,wakeVehicle,sleepSettings} from '../vehicle-sleep-policy.mjs';
+import {vehicleSleepTick,vehicleSleeping,wakeVehicle,sleepSettings} from '../vehicle-sleep-policy.mjs?v=0.4.69';
 import {applyChassisImpulse} from '../vehicle-contact.mjs';
 import {parkingFootprint,roadPolygonDistance} from '../parking-clearance-policy.mjs';
 import {buildGISAttributes} from '../gis-traffic-attributes.mjs';

@@ -5,17 +5,18 @@ import {heightAt} from '../world-gis.mjs?v=0.4.16';
 const at=(p,y)=>[p[0],y,p[1]],quad=(a,b,c,d)=>[[a,b,c],[a,c,d]];
 function globalPoints(p){return p.points.map(([x,z])=>[x+p.origin[0],z+p.origin[2]])}
 export function foundationExtras(plan,g){
- const p=globalPoints(plan),Y=plan.origin[1],out=[];
+ const p=plan.sidewalkOuter||globalPoints(plan),Y=plan.origin[1],out=[];
  for(let i=0;i<p.length;i++){
   const a=p[i],b=p[(i+1)%p.length],length=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.min(40,Math.ceil(length/2)));
   for(let j=0;j<n;j++){const t=j/n,u=(j+1)/n,x=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],z=[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u],h0=Math.min(Y,heightAt(g,...x)-.02),h1=Math.min(Y,heightAt(g,...z)-.02);if(Y-h0>.015||Y-h1>.015)out.push(...quad(at(x,h0),at(z,h1),at(z,Y),at(x,Y)))}
  }
  for(const d of plan.doors){if(!d.accessible)continue;const [nx,,nz]=d.normal,tx=-nz,tz=nx,w=d.clearWidth/2,outer=d.outside,entry=d.position;const a=[outer[0]+tx*w,outer[1]+.015,outer[2]+tz*w],b=[outer[0]-tx*w,outer[1]+.015,outer[2]-tz*w],c=[entry[0]-tx*w,entry[1],entry[2]-tz*w],e=[entry[0]+tx*w,entry[1],entry[2]+tz*w];out.push(...quad(a,b,c,e));const i=[entry[0]-nx*.18-tx*w,entry[1],entry[2]-nz*.18-tz*w],j=[entry[0]-nx*.18+tx*w,entry[1],entry[2]-nz*.18+tz*w];out.push(...quad(e,c,i,j))}
+ if(plan.approach){const {from,to,normal,width}=plan.approach,tx=-normal[2]*width/2,tz=normal[0]*width/2,a=[from[0]+tx,from[1]+.015,from[2]+tz],b=[from[0]-tx,from[1]+.015,from[2]-tz],c=[to[0]-tx,to[1],to[2]-tz],d=[to[0]+tx,to[1],to[2]+tz];out.push(...quad(a,b,c,d))}
  return out
 }
 export function structuralTriangles(plan,g){
  const p=globalPoints(plan),Y=plan.origin[1],floor=Y+.24,H=Y+plan.height,wallY=Y+.18,out=foundationExtras(plan,g);
- const cap=y=>{for(const [a,b,c] of plan.triangles)out.push([at(p[a],y),at(p[c],y),at(p[b],y)])};cap(floor);for(let f=1;f<plan.floors;f++)cap(Y+.18+3.65+(f-1)*3.1+.14);cap(H);
+ if(plan.sidewalkOuter){const outer=plan.sidewalkOuter,inner=p.map((v,i)=>v.map((x,k)=>x+(outer[i][k]-x)*2.65/2.84));for(let i=0;i<p.length;i++){const j=(i+1)%p.length;out.push(...quad(at(p[i],Y+.18),at(p[j],Y+.18),at(inner[j],Y+.18),at(inner[i],Y+.18)),...quad(at(inner[i],Y+.18),at(inner[j],Y+.18),at(outer[j],Y+.145),at(outer[i],Y+.145)))}}const cap=y=>{for(const [a,b,c] of plan.triangles)out.push([at(p[a],y),at(p[c],y),at(p[b],y)])};cap(floor);for(let f=1;f<plan.floors;f++)cap(Y+.18+3.65+(f-1)*3.1+.14);cap(H);
  for(let i=0;i<p.length;i++){
   const a=p[i],b=p[(i+1)%p.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]),pt=u=>[a[0]+(b[0]-a[0])*u/len,a[1]+(b[1]-a[1])*u/len];
   const wall=(l,r,y0,y1)=>{if(r-l>.001&&y1-y0>.001)out.push(...quad(at(pt(l),y0),at(pt(l),y1),at(pt(r),y1),at(pt(r),y0)))};
@@ -26,7 +27,7 @@ export function structuralTriangles(plan,g){
 export function createBuildingCollider(g,authored,createMesh){
  const idx=buildingIndex(g);if(!idx?.rows.length)return authored;const cache=new Map(),limit=192;
  return {count:(authored?.count||0)+idx.rows.length,query(box){
-  const out=authored?.query(box)||[],b=[box.min[0]-1.5,box.min[2]-1.5,box.max[0]+1.5,box.max[2]+1.5];
+  const out=authored?.query(box)||[],b=[box.min[0]-7,box.min[2]-7,box.max[0]+7,box.max[2]+7];
   for(const row of idx.query(b)){const p=idx.plan(row.id);if(box.min[1]>p.origin[1]+p.height+1)continue;let c=cache.get(row.id);if(!c){c=createMesh(structuralTriangles(p,g));if(cache.size>=limit)cache.delete(cache.keys().next().value);cache.set(row.id,c)}else{cache.delete(row.id);cache.set(row.id,c)}out.push(...c.query(box))}
   return out
  },get cachedBuildings(){return cache.size}}

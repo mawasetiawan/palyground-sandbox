@@ -7,7 +7,7 @@ import {gearTarget} from './vehicle-gears.mjs?v=0.4.14';
 import {normalizeActorHit} from './vehicle-pawn-hit.mjs?v=0.4.04';
 export const classOf=(row,definition)=>{const t=row?.type||row?.actorType,k=definition?.kind||row?.kind;return ['player','npc','enemy'].includes(t)?{class:'Character',subclass:t}:t==='item'||k?{class:'Interactable',subclass:k==='constraint'?'Constraint':k==='consume'?'Consumable':k==='interact'?'Timed Interaction':'Throwable'}:{class:'World',subclass:t||'scene'}};
 export const POSSESSION_PHASES=['enter','idle','move','exit'];
-export const POSSESSION_SLOTS=['vehicle','mounted'].flatMap(p=>POSSESSION_PHASES.map(s=>({id:p+'_'+s,label:(p==='vehicle'?'Vehicle':'Mounted')+' · '+s[0].toUpperCase()+s.slice(1),mode:['enter','exit'].includes(s)?'once':'loop',event:p+'_'+s})));
+export const POSSESSION_SLOTS=[...['vehicle','mounted'].flatMap(p=>POSSESSION_PHASES.map(s=>({id:p+'_'+s,label:(p==='vehicle'?'Vehicle':'Mounted')+' · '+s[0].toUpperCase()+s.slice(1),mode:['enter','exit'].includes(s)?'once':'loop',event:p+'_'+s}))),...['fl','fr','rl','rr'].map(id=>({id:'vehicle_enter_'+id,label:'Vehicle · Enter '+id.toUpperCase(),mode:'once',event:'vehicle_enter_'+id}))];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=(v,d,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):d;
 const vector=(v,d)=>d.map((x,i)=>num(v?.[i],x,-20,20));
 export const VEHICLE_FIELDS={maxSpeed:[12,.5,40,.1],reverseSpeed:[4,.5,15,.1],acceleration:[5,.1,30,.1],brake:[10,.1,40,.1],drag:[1.5,.1,15,.1],exitStopSeconds:[4,.5,12,.1],exitSettleSeconds:[1.2,.2,4,.1],impactCoastSeconds:[2.5,.5,8,.1],wheelbase:[2.4,.25,12,.05],steerAngle:[32,1,65,1],steerRate:[100,5,360,5],wheelRadius:[.35,.05,3,.01],gravity:[16,1,40,.1]};

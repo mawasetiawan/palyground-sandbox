@@ -22,7 +22,7 @@ export function playbackRule(config,slot,layers={},overlay=false){
  return {mode:directional?'loop':slot==='death'?'hold':['hit_reaction','hit_damage','hit_crouch','hit_fall','navigation_failed'].includes(slot)?'once':['holding_small','holding_heavy'].includes(slot)?'loop':v.mode||DEFAULT_MODES[slot]||(/^hit_combo_/.test(slot)?'once':'loop'),rate:v.rate??1,blendIn:v.blendIn??defaults,blendOut:v.blendOut??defaults}
 }
 const isHolding=k=>['holding','holding_small','holding_heavy'].includes(k);
-const locomotion=new Set(['idle','walk','run','move']);
+const locomotion=new Set(['idle','walk','run','sprint','move']);
 const baseTail=new Set(['land','hit','throw','pickup']);
 const overlayTail=new Set(['hit','throw','pickup']);
 const duration=(clips,name)=>Math.max(0,Number(clips[name]?.getClip?.()?.duration)||0);

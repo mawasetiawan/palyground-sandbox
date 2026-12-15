@@ -96,12 +96,16 @@ export function createZoneTracker(){
  let current='',candidate='',count=0,initialized=false;
  return {update(next){if(initialized&&next===current){candidate='';count=0;return false}if(candidate!==next){candidate=next;count=1}else count++;if(count<2)return false;current=next;initialized=true;candidate='';count=0;return true},reset(){current=candidate='';count=0;initialized=false}}
 }
-export function createGISZoneHUD(container){
- const node=document.createElement('div'),title=document.createElement('div'),name=document.createElement('strong'),parent=document.createElement('div');
- node.hidden=true;node.setAttribute('role','status');node.setAttribute('aria-live','polite');
+export function zoneHUDLabels(found,g){const primary=found[0];if(!primary)return {name:'',village:'',parent:''};const name=zoneName(primary,g),village=indonesia(g)?found.find(q=>q.kind!=='named'&&q.level===7)||found.find(q=>q.kind==='named'&&/^(village|hamlet)$/.test(q.designation||'')):null,villageName=village&&village.id!==primary.id?zoneName(village,g):'';const parent=found.slice(1).filter(q=>q.id!==village?.id).map(q=>zoneName(q,g)).filter((n,i,a)=>n!==name&&n!==villageName&&a.indexOf(n)===i).slice(0,3).join(' · ');return {name,village:villageName,parent}}
+export function createGISZoneNode(doc=document,{preview=false}={}){
+ const node=doc.createElement('div'),title=doc.createElement('div'),name=doc.createElement('strong'),village=doc.createElement('div'),parent=doc.createElement('div');
+ node.className='rb3-gis-area-name';node.hidden=!preview;node.setAttribute('role','status');node.setAttribute('aria-live','polite');
  node.style.cssText='position:absolute;top:calc(max(12px,env(safe-area-inset-top,0px)) + 76px);right:14px;z-index:4;max-width:min(62vw,320px);text-align:right;pointer-events:none;color:white;text-shadow:0 1px 5px #000;box-sizing:border-box;padding:8px 12px;border-right:2px solid #ffd052;background:linear-gradient(270deg,#141926d9,#14192633);border-radius:7px 0 0 7px;overflow-wrap:anywhere';
- title.style.cssText='font:600 10px system-ui;letter-spacing:.14em;color:#ffd052;text-transform:uppercase';name.style.cssText='display:block;font:700 clamp(16px,2.5vw,23px)/1.15 system-ui';parent.style.cssText='font:500 12px system-ui;color:#dce1eb';
- node.append(title,name,parent);container.append(node);
+ title.style.cssText='font:600 10px system-ui;letter-spacing:.14em;color:#ffd052;text-transform:uppercase';name.style.cssText='display:block;font:700 clamp(16px,2.5vw,23px)/1.15 system-ui';village.className='rb3-gis-village-name';village.style.cssText='font:600 13px system-ui;color:#f0f1f5';village.hidden=true;parent.style.cssText='font:500 12px system-ui;color:#dce1eb';
+ node.append(title,name,village,parent);if(preview){title.textContent='Memasuki';name.textContent='Kawasan Permukiman';village.textContent='Desa Sumberpasir';village.hidden=false;parent.textContent='Kecamatan Pakis · Kabupaten Malang';node.removeAttribute('aria-live')}return {node,title,name,village,parent}
+}
+export function createGISZoneHUD(container){
+ const {node,title,name,village,parent}=createGISZoneNode(container.ownerDocument);container.append(node);
  let key='',generation=0,rows=[],last=-Infinity,until=0,shown=false,dead=false,attempts=0,retryAt=0,loading=false,storedApplied=false;const tracker=createZoneTracker();
  function reset(){generation++;key='';rows=[];last=-Infinity;until=0;attempts=0;retryAt=0;loading=false;storedApplied=false;tracker.reset();shown=false;node.hidden=true}
  return {update(g,position,t,active,mapKey='',storedZones){
@@ -110,7 +114,7 @@ export function createGISZoneHUD(container){
   const next=mapKey+'|'+keyFor(g);if(next!==key){reset();key=next}if(!storedApplied&&Array.isArray(storedZones)&&storedZones.length){storedApplied=true;rows=storedZones;tracker.reset()}if(!rows.length&&!loading&&attempts<3&&t>=retryAt){loading=true;attempts++;const gen=generation;loadZones(g).then(z=>{if(!dead&&generation===gen&&!storedApplied)rows=z}).catch(()=>{}).finally(()=>{if(generation===gen){loading=false;retryAt=t+45000}})}
   if(!rows.length)return;
   if(t-last>=300){last=t;const found=zonesAt(rows,position.x,position.z,g.size),primary=found[0],signature=found.map(q=>q.id).join('/');
-   if(tracker.update(signature)){shown=!!primary;if(primary){name.textContent=zoneName(primary,g);parent.textContent=found.slice(1,4).map(q=>zoneName(q,g)).filter((n,i,a)=>n!==name.textContent&&a.indexOf(n)===i).join(' · ');title.textContent='Memasuki';until=t+4000;}node.hidden=!shown}
+   if(tracker.update(signature)){shown=!!primary;if(primary){const labels=zoneHUDLabels(found,g);name.textContent=labels.name;village.textContent=labels.village;village.hidden=!labels.village;parent.textContent=labels.parent;title.textContent='Memasuki';until=t+4000;}node.hidden=!shown}
   }
   if(shown&&t>=until&&title.textContent!=='Wilayah')title.textContent='Wilayah';
  },dispose(){dead=true;reset();node.remove()}}

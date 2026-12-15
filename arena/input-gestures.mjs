@@ -1,5 +1,5 @@
 // Shared physical key, independent tap / double tap / hold bindings.
-export const KEY_BEHAVIORS=Object.freeze({keyForward:'hold',keyBack:'hold',keyLeft:'hold',keyRight:'hold',keyInteract:'tap',keyAttack:'hold',keyOrbit:'hold',keyJump:'tap',keyWalk:'tap',keyProne:'hold',keyFlyUp:'hold',keyFlyDown:'hold',keyDash:'tap'});
+export const KEY_BEHAVIORS=Object.freeze({keyForward:'hold',keyBack:'hold',keyLeft:'hold',keyRight:'hold',keyInteract:'tap',keyAttack:'hold',keyOrbit:'hold',keyJump:'tap',keyWalk:'tap',keySprint:'hold',keyProne:'hold',keyFlyUp:'hold',keyFlyDown:'hold',keyDash:'tap'});
 export const VEHICLE_BINDINGS=Object.freeze({keyVehicleForward:['KeyW','hold','Accelerate / forward'],keyVehicleBack:['KeyS','hold','Move down / classic reverse'],keyVehicleReverse:['KeyQ','hold','Reverse gear'],keyVehicleLeft:['KeyA','hold','Steer left'],keyVehicleRight:['KeyD','hold','Steer right'],keyVehicleBrake:['Space','hold','Brake'],keyVehicleEnter:['KeyE','tap','Enter vehicle'],keyVehicleExit:['KeyE','tap','Exit / cancel vehicle'],keyVehicleGearUp:['AltLeft','tap','Gear up'],keyVehicleGearDown:['ControlLeft','tap','Gear down'],keyVehicleAssist:['ShiftLeft','hold','Drive Assist']});
 export const VEHICLE_KEYS=Object.keys(VEHICLE_BINDINGS),PAWN_KEYS=Object.keys(KEY_BEHAVIORS),INPUT_KEYS=[...PAWN_KEYS,...VEHICLE_KEYS],GESTURES=['tap','double','hold'];
 export const VEHICLE_DEFAULTS=Object.fromEntries(VEHICLE_KEYS.map(k=>[k,VEHICLE_BINDINGS[k][0]]));
@@ -7,7 +7,7 @@ const vehicleDriveKeys=VEHICLE_KEYS.filter(k=>k!=='keyVehicleEnter');
 export const sharedVehicleEnter=c=>c.keyVehicleEnter===c.keyInteract&&behaviors(c.inputBehaviors).keyVehicleEnter===behaviors(c.inputBehaviors).keyInteract;
 export const vehicleStyle=(c,d)=>['classic','directional'].includes(c.vehicleControlMode)?c.vehicleControlMode:d?.vehicle?.controlMode||'directional';
 export function contextBindings(c,context,flight=false){
- const ids=context==='vehicle'?['keyOrbit',...vehicleDriveKeys]:context==='vehicle-transition'?['keyOrbit','keyVehicleExit']:context==='mounted'?PAWN_KEYS.filter(k=>!['keyAttack','keyDash','keyProne','keyFlyUp','keyFlyDown'].includes(k)):[...PAWN_KEYS.filter(k=>flight||!['keyFlyUp','keyFlyDown'].includes(k)),'keyVehicleEnter'];
+ const ids=context==='vehicle'?['keyOrbit',...vehicleDriveKeys]:context==='vehicle-transition'?['keyOrbit','keyVehicleExit']:context==='mounted'?PAWN_KEYS.filter(k=>!['keyAttack','keyDash','keySprint','keyProne','keyFlyUp','keyFlyDown'].includes(k)):[...PAWN_KEYS.filter(k=>flight||!['keyFlyUp','keyFlyDown'].includes(k)),'keyVehicleEnter'];
  const allowed=new Set(ids);return {...c,...Object.fromEntries(INPUT_KEYS.filter(k=>!allowed.has(k)).map(k=>[k,'']))}
 }
 export function movementAxes(x,z,yaw,classic=false){const clamp=v=>Math.max(-1,Math.min(1,Number(v)||0));x=clamp(x);z=clamp(z);if(classic)return {x,z:-z};const len=Math.max(1,Math.hypot(x,z));return {x:(x*Math.cos(yaw)+z*Math.sin(yaw))/len,z:(-x*Math.sin(yaw)+z*Math.cos(yaw))/len}}
@@ -27,7 +27,7 @@ export function normalizeVehicleBindings(c,raw){
 }
 export function vehicleInputNotice(c){const style=c.vehicleControlMode,back=c.keyVehicleBack,reverse=c.keyVehicleReverse;return (style==='classic'?'Classic: Back and Reverse gear both reverse; A/D steer relative to chassis.':style==='directional'?'Directional: W/A/S/D follow camera; Reverse gear backs along chassis heading.':'Use saved vehicle style: Directional follows camera; Classic uses throttle/steer.')+(back!=='KeyS'&&reverse==='KeyS'?' Existing Reverse=S retained. Set Reverse=Q then Back=S to restore WASD.':'')+(back===reverse?' Conflict: Back and Reverse share a key; remap one.':'')}
 export const validKey=k=>/^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Space|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Mouse[0-4])$/.test(k);
-export function behaviors(raw){let a=raw;try{if(typeof a==='string')a=JSON.parse(a)}catch{a={}}return Object.fromEntries(INPUT_KEYS.map(k=>[k,GESTURES.includes(a?.[k])?a[k]:(KEY_BEHAVIORS[k]||VEHICLE_BINDINGS[k]?.[1])]))}
+export function behaviors(raw){let a=raw;try{if(typeof a==='string')a=JSON.parse(a)}catch{a={}}return Object.fromEntries(INPUT_KEYS.map(k=>[k,k==='keySprint'||k==='keyProne'?'hold':GESTURES.includes(a?.[k])?a[k]:(KEY_BEHAVIORS[k]||VEHICLE_BINDINGS[k]?.[1])]))}
 export function bindingConflict(cfg,key,code,mode){
  const modes=behaviors(cfg.inputBehaviors),contexts=k=>k==='keyOrbit'?['pawn','vehicle']:k==='keyVehicleEnter'?['pawn']:VEHICLE_KEYS.includes(k)?['vehicle']:['pawn'];
  return INPUT_KEYS.find(k=>k!==key&&cfg[k]===code&&contexts(k).some(x=>contexts(key).includes(x))&&

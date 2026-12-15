@@ -1,0 +1,16 @@
+// Team catalog and selection policy: host owns membership; client requests only.
+export const MAX_TEAMS_PER_AREA=12;
+export const TEAM_ATTACK_FIELDS=[['sameTeam','Attack same team',false],['differentTeam','Attack different team',true],['unassigned','Attack actors without a team',true]];
+export function teamKey(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{1,48}$/.test(v)&&!Object.hasOwn(Object.prototype,v)&&v!=='prototype'?v:''}
+const label=(v,d)=>typeof v==='string'&&v.trim()?v.trim().slice(0,48):d;
+export function normalizeTeam(v={},i=0){const id=teamKey(v.id??v.teamId)||'team_'+String(i+1).padStart(2,'0');return {id,name:label(v.name??v.teamName,'Team '+(i+1)),color:/^#[0-9a-f]{6}$/i.test(v.color)?v.color:'#55aaff',capacity:Math.max(1,Math.min(64,Math.round(Number.isFinite(v.capacity)?v.capacity:4))),friendlyFire:v.friendlyFire===true,spawnId:teamKey(v.spawnId),sharedScore:v.sharedScore!==false}}
+export function normalizeTeams(raw={}){const a=Array.isArray(raw.teams)?raw.teams:[raw.teamId?raw:{id:'team_01',name:'Blue Team',color:'#55aaff'},{id:'team_02',name:'Red Team',color:'#ef7777'}].slice(0,raw.teamId?1:2),out=[],seen=new Set();for(const [i,v] of a.slice(0,MAX_TEAMS_PER_AREA).entries()){if(!v||typeof v!=='object')continue;const t=normalizeTeam(v,i);if(!seen.has(t.id)){seen.add(t.id);out.push(t)}}return out}
+export function normalizeTeamRules(raw={}){return Object.fromEntries(TEAM_ATTACK_FIELDS.map(([k,,d])=>[k,typeof raw?.[k]==='boolean'?raw[k]:d]))}
+export function normalizeTeamOverride(raw){return Object.fromEntries(TEAM_ATTACK_FIELDS.filter(([k])=>typeof raw?.[k]==='boolean').map(([k])=>[k,raw[k]]))}
+const cache=new WeakMap();
+export function teamCatalog(layout){if(!layout)return {};if(cache.has(layout))return cache.get(layout);const out={};for(const row of layout.actors||[])if(row.type==='team_selection_area')for(const t of row.entity.teams||[])if(!Object.hasOwn(out,t.id))out[t.id]=t;cache.set(layout,out);return out}
+export function teamRelation(a,b){const x=teamKey(a?.teamId),y=teamKey(b?.teamId);return !y?'unassigned':x&&x===y?'sameTeam':'differentTeam'}
+export function enemyTeamAllows(a,b,rules,override){const r={...normalizeTeamRules(rules),...normalizeTeamOverride(override)};return r[teamRelation(a,b)]}
+export function teamOptions(w,row,p){const catalog=w.teams||{},s=row.entity;return (s.teams||[]).map(t=>{const team=catalog[t.id]||t,count=Object.values(w.players||{}).filter(q=>q.teamId===t.id).length;return {id:t.id,name:team.name,color:team.color,count,capacity:team.capacity,disabled:p.teamId===t.id||!!p.teamId&&(!s.switching||s.lockAfterBegin)||count>=team.capacity}})}
+export function parseTeamChoice(v){if(!v||typeof v!=='object'||!teamKey(v.area)||!teamKey(v.team)||!Number.isSafeInteger(v.epoch)||!Number.isSafeInteger(v.seq)||v.seq<1||v.seq>1e9)return null;return {area:v.area,team:v.team,epoch:v.epoch,seq:v.seq}}
+export function applyTeamChoice(w,id,row,raw,inside){const p=w.players?.[id],v=parseTeamChoice(raw);if(!p||p.hp<=0||p.aiSource||p.possession||w.phase!=='playing'||!inside||!v||v.epoch!==w.epoch||v.area!==row.id||p.teamOffer?.area!==row.id||v.seq<=(p.teamChoiceSeq||0))return false;p.teamChoiceSeq=v.seq;const option=teamOptions(w,row,p).find(t=>t.id===v.team);if(!option||option.disabled)return false;p.teamId=v.team;delete p.teamOffer;return true}

@@ -3,7 +3,7 @@ import {createMeshCollider} from '../mesh-collision.mjs';
 import {fitItemCollision} from '../item-collision.mjs';
 import {exactShape} from '../constraint-exact-collision.mjs';
 import {bindConstraintCollisions,moveConstraint,sleepVehicleConstraint,obstacleCollider} from '../constraint-physics.mjs';
-import {vehicleSleeping} from '../vehicle-sleep-policy.mjs';
+import {vehicleSleeping} from '../vehicle-sleep-policy.mjs?v=0.4.69';
 import {applyChassisImpulse} from '../vehicle-contact.mjs';
 const d={preset:'vehicle',radius:1,height:1.2,vehicle:{wheelbase:2.4,wheelRadius:.35,gravity:16,mass:900,staticFriction:.95,slidingFriction:.65,maxSlope:50,slopeContact:.24,stickness:1}},c={arena:60,playerRadius:.35,playerHeight:1.8};
 const points=[];for(const x of [-.8,.8])for(const y of [0,1.1])for(const z of [-1.2,1.2])points.push([x,y,z]);

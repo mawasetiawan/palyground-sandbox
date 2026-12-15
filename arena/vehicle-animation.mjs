@@ -3,7 +3,7 @@ import {vehicleClipName} from './vehicle-rig-policy.mjs?v=0.4.12';
 import {DOOR_KEYS,doorClipFor,doorEventRows} from './vehicle-door-animation-policy.mjs?v=0.4.77-r2';
 export function createVehicleAnimation(root,clips,config){
  const mixer=new THREE.AnimationMixer(root),names=clips.map(c=>c.name),doors={},loops={};
- for(const key of DOOR_KEYS){const clip=doorClipFor(clips.find(c=>c.name===config?.[key]),key);if(clip)doors[key]=mixer.clipAction(clip)}
+ for(const key of DOOR_KEYS){const clip=doorClipFor(clips.find(c=>c.name===config?.[key]),key)||clips.map(c=>doorClipFor(c,key)).find(Boolean);if(clip)doors[key]=mixer.clipAction(clip)}
  for(const key of ['idle','move']){const clip=clips.find(c=>c.name===vehicleClipName(names,key,config?.[key]));if(clip)loops[key]=mixer.clipAction(clip)}
  const activeDoors=new Map();let loop=null;
  return {update(p,o,d,now,dt,occupants=[]){

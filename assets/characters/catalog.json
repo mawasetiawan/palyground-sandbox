@@ -277,54 +277,6 @@
       "event": "walk"
     },
     {
-      "id": "vehicle_enter",
-      "label": "Vehicle · Enter",
-      "mode": "once",
-      "event": "vehicle_enter"
-    },
-    {
-      "id": "vehicle_enter_fl",
-      "label": "Actor · Enter FL",
-      "mode": "once",
-      "event": "vehicle_enter_fl"
-    },
-    {
-      "id": "vehicle_enter_fr",
-      "label": "Actor · Enter FR",
-      "mode": "once",
-      "event": "vehicle_enter_fr"
-    },
-    {
-      "id": "vehicle_enter_rl",
-      "label": "Actor · Enter RL",
-      "mode": "once",
-      "event": "vehicle_enter_rl"
-    },
-    {
-      "id": "vehicle_enter_rr",
-      "label": "Actor · Enter RR",
-      "mode": "once",
-      "event": "vehicle_enter_rr"
-    },
-    {
-      "id": "vehicle_idle",
-      "label": "Vehicle · Idle",
-      "mode": "loop",
-      "event": "vehicle_idle"
-    },
-    {
-      "id": "vehicle_move",
-      "label": "Vehicle · Move",
-      "mode": "loop",
-      "event": "vehicle_move"
-    },
-    {
-      "id": "vehicle_exit",
-      "label": "Vehicle · Exit",
-      "mode": "once",
-      "event": "vehicle_exit"
-    },
-    {
       "id": "mounted_enter",
       "label": "Mounted · Enter",
       "mode": "once",
@@ -377,6 +329,48 @@
       "label": "Vehicle · Door Open / Close RR",
       "mode": "once",
       "event": "vehicle_door_rr"
+    },
+    {
+      "id": "vehicle_enter_l",
+      "label": "Actor · Enter L",
+      "mode": "once",
+      "event": "vehicle_enter_l"
+    },
+    {
+      "id": "vehicle_enter_r",
+      "label": "Actor · Enter R",
+      "mode": "once",
+      "event": "vehicle_enter_r"
+    },
+    {
+      "id": "vehicle_exit_l",
+      "label": "Actor · Exit L",
+      "mode": "once",
+      "event": "vehicle_exit_l"
+    },
+    {
+      "id": "vehicle_exit_r",
+      "label": "Actor · Exit R",
+      "mode": "once",
+      "event": "vehicle_exit_r"
+    },
+    {
+      "id": "vehicle_idle",
+      "label": "Actor · Driver Idle",
+      "mode": "loop",
+      "event": "vehicle_idle"
+    },
+    {
+      "id": "vehicle_move",
+      "label": "Actor · Driver Move",
+      "mode": "loop",
+      "event": "vehicle_move"
+    },
+    {
+      "id": "vehicle_passenger_idle",
+      "label": "Actor · Passenger Idle",
+      "mode": "loop",
+      "event": "vehicle_passenger_idle"
     }
   ],
   "animationSlotSchema": "roundbox.animation-catalog/1",

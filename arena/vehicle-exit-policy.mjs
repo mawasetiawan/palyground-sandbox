@@ -1,13 +1,14 @@
 // Runtime only: no authored settings are changed.
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function findVehicleExit(marker,center,angle,reach,step,accept,maxCandidates=Infinity){
+export function findVehicleExit(marker,center,angle,reach,step,accept,maxCandidates=Infinity,scan=null,canWork=()=>true){
  if(!marker||![marker.x,marker.y,marker.z].every(Number.isFinite))return null;
- let count=0;const check=q=>++count<=maxCandidates?accept(q):null;const direct=check(marker);if(direct)return direct;
+ let count=0,index=0;const first=scan?.cursor||0;
+ const check=q=>{const i=index++;if(i<first)return null;if(count>=maxCandidates||!canWork())return false;count++;if(scan)scan.cursor=index;return accept(q)};
+ const direct=check(marker);if(direct===false)return null;if(direct)return direct;
  let dx=marker.x-center.x,dz=marker.z-center.z,n=Math.hypot(dx,dz);if(n<1e-5){dx=-Math.cos(angle||0);dz=Math.sin(angle||0);n=1}
  const distance=Math.max(0,Math.min(120,reach)),stride=Math.max(.1,step,distance/80),ux=dx/n,uz=dz/n,tx=-uz,tz=ux;
- // Stay on the authored side; small tangential offsets allow exit around a pawn or prop.
- for(let offset=0;offset<=distance+1e-6;offset+=stride){for(const side of [0,stride,-stride,Math.min(2,stride*3),-Math.min(2,stride*3)]){if(offset===0&&side===0)continue;if(count>=maxCandidates)return null;const q=check({x:marker.x+ux*offset+tx*side,y:marker.y,z:marker.z+uz*offset+tz*side});if(q)return q}}
- return null
+ for(let offset=0;offset<=distance+1e-6;offset+=stride){for(const side of [0,stride,-stride,Math.min(2,stride*3),-Math.min(2,stride*3)]){if(offset===0&&side===0)continue;const q=check({x:marker.x+ux*offset+tx*side,y:marker.y,z:marker.z+uz*offset+tz*side});if(q===false)return null;if(q)return q}}
+ if(scan)scan.cursor=0;return null
 }
 export function exitMomentum(o){
  const x=Number.isFinite(o.vx)?o.vx:Number.isFinite(o.inertiaX)?o.inertiaX:Math.sin(o.angle||0)*(o.driveSpeed||0),z=Number.isFinite(o.vz)?o.vz:Number.isFinite(o.inertiaZ)?o.inertiaZ:Math.cos(o.angle||0)*(o.driveSpeed||0);

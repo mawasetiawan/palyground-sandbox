@@ -99,8 +99,8 @@ export function resizeSupportedCapsule(collider,p,oldR,oldH,newR,newH,floorEnabl
 export function moveMeshCapsule(collider,start,delta,r,h,floorEnabled=true){
  r=Math.min(r,h/2);const p={...start},stride=Math.max(.015,r*.35),rawSteps=Math.max(1,Math.ceil(Math.hypot(delta.x,delta.y,delta.z)/stride)),n=Math.min(24,rawSteps),ratio=n/rawSteps;delta={x:delta.x*ratio,y:delta.y*ratio,z:delta.z*ratio};let correctionLeft=.30;let floor=false,ceiling=false,wall=false,trace=null;
  for(let i=0;i<n;i++){const prev={...p};p.x+=delta.x/n;p.y+=delta.y/n;p.z+=delta.z/n;if(floorEnabled&&p.y<0){p.y=0;floor=true}
-  for(let j=0;j<8;j++){const c=contacts(collider,p,r,h,prev)[0];if(!c)break;const [x,y,z]=c.normal,k=Math.min(c.depth+SKIN,.075,correctionLeft);if(k<=.0001){wall=true;break}correctionLeft-=k;p.x+=x*k;p.y+=y*k;p.z+=z*k;if(y>.55)floor=true;else if(y<-.55)ceiling=true;else {wall=true;trace??={point:c.point,normal:c.normal}}if(floorEnabled&&p.y<0)p.y=0}
-  if(correctionLeft<=.0001){wall=true;break}
+  let j=0;for(;j<8;j++){const c=contacts(collider,p,r,h,prev)[0];if(!c)break;const [x,y,z]=c.normal,k=Math.min(c.depth+SKIN,.075,correctionLeft);if(k<=.0001){wall=true;break}correctionLeft-=k;p.x+=x*k;p.y+=y*k;p.z+=z*k;if(y>.55)floor=true;else if(y<-.55)ceiling=true;else {wall=true;trace??={point:c.point,normal:c.normal}}if(floorEnabled&&p.y<0)p.y=0}
+  if(correctionLeft<=.0001||j===8){const remaining=contacts(collider,p,r,h,prev)[0]?.depth||0;if(remaining>.003){const initial=contacts(collider,prev,r,h,prev)[0]?.depth||0;if(remaining>initial+.003)Object.assign(p,prev);wall=true;break}}
  }
  // Only final support counts as grounded, including walking off a platform.
  const probe={...p,y:p.y-.008};floor=delta.y<=0&&((floorEnabled&&p.y<=.001)||contacts(collider,probe,r,h,p).some(c=>c.normal[1]>.55));

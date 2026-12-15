@@ -1,6 +1,6 @@
 import {ENTITY_CLASSES,ENTITY_TYPES} from './entity-class-policy.mjs?v=0.4.61';
 // Local editor display preferences. Never serialized with world layout.
-export const VIEW_CATEGORIES=[['scene','Scene Objects'],['spawn','Player Spawn'],['item','Items'],['npc','NPC'],['enemy','Enemy'],['ai_spawner','AI Spawner'],['route','Routes'],['road','Roads'],['area','Generated Areas'],...ENTITY_TYPES.map(t=>[t,ENTITY_CLASSES[t].name])];
+export const VIEW_CATEGORIES=[['scene','Scene Objects'],['spawn','Player Spawn'],['item','Items'],['npc','NPC Generic'],['enemy','Enemy'],['ally','Ally'],['ai_spawner','AI Spawner'],['route','Routes'],['road','Roads'],['area','Generated Areas'],...ENTITY_TYPES.map(t=>[t,ENTITY_CLASSES[t].name])];
 export const VIEW_HELPERS=[['grid','Grid'],['floor','Floor / boundaries'],['axisX','X axis'],['axisY','Y axis'],['axisZ','Z axis'],['origin','World origin'],['coordinates','XYZ coordinates'],['points','Route points'],['roadGuides','Road guides'],['outlines','Selection outline']];
 export function normalizeViewPrefs(raw={}){
  const p={objects:raw?.objects!==false,labels:raw?.labels!==false,categories:{},helpers:{}};

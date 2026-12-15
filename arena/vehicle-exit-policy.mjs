@@ -1,12 +1,12 @@
 // Runtime only: no authored settings are changed.
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function findVehicleExit(marker,center,angle,reach,step,accept){
+export function findVehicleExit(marker,center,angle,reach,step,accept,maxCandidates=Infinity){
  if(!marker||![marker.x,marker.y,marker.z].every(Number.isFinite))return null;
- const direct=accept(marker);if(direct)return direct;
+ let count=0;const check=q=>++count<=maxCandidates?accept(q):null;const direct=check(marker);if(direct)return direct;
  let dx=marker.x-center.x,dz=marker.z-center.z,n=Math.hypot(dx,dz);if(n<1e-5){dx=-Math.cos(angle||0);dz=Math.sin(angle||0);n=1}
  const distance=Math.max(0,Math.min(120,reach)),stride=Math.max(.1,step,distance/80),ux=dx/n,uz=dz/n,tx=-uz,tz=ux;
  // Stay on the authored side; small tangential offsets allow exit around a pawn or prop.
- for(let offset=0;offset<=distance+1e-6;offset+=stride){for(const side of [0,stride,-stride,Math.min(2,stride*3),-Math.min(2,stride*3)]){if(offset===0&&side===0)continue;const q=accept({x:marker.x+ux*offset+tx*side,y:marker.y,z:marker.z+uz*offset+tz*side});if(q)return q}}
+ for(let offset=0;offset<=distance+1e-6;offset+=stride){for(const side of [0,stride,-stride,Math.min(2,stride*3),-Math.min(2,stride*3)]){if(offset===0&&side===0)continue;if(count>=maxCandidates)return null;const q=check({x:marker.x+ux*offset+tx*side,y:marker.y,z:marker.z+uz*offset+tz*side});if(q)return q}}
  return null
 }
 export function exitMomentum(o){

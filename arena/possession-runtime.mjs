@@ -167,7 +167,7 @@ function stepPossessionImpl(w,id,p,inp,actions,c,dt,now,collider,floor,fresh){
  pose(p,point('seat'));p.angle=(o.angle||0)+seatPose.facing*Math.PI/180;p.grounded=true;p.inputX=Number(inp.x)||0;p.inputZ=Number(inp.z)||0;p.walking=inp.walk===true;p.action='possess_active';return true
 }
 export function possessionAnimation(p,w,c,clips){
- const s=p.possession,o=w.items[s?.itemId];if(!s||!o||s.phase==='approach'||s.enterStaging||p.hp<=0||s.forcedExit&&p.action==='hit_reaction')return null;const d=itemDefinition(w,o,c).possession,phase=s.phase==='active'?(Math.max(Math.abs(o.driveSpeed||0),Math.hypot(o.vx||0,o.vz||0))>.12?'move':'idle'):s.phase,actorVisual=p.actorType==='npc'||p.actorType==='enemy'||!!p.aiSource,{name,slot,hasClip}=resolveActorPossession(d,playerRigKey(c,actorVisual),phase==='enter'&&d.preset==='vehicle'?entryActorPhase(s.doorId):phase,clips);
+ const s=p.possession,o=w.items[s?.itemId];if(!s||!o||s.phase==='approach'||s.enterStaging||p.hp<=0||s.forcedExit&&p.action==='hit_reaction')return null;const d=itemDefinition(w,o,c).possession,phase=s.phase==='active'?(s.seatRole==='passenger'?'idle':Math.max(Math.abs(o.driveSpeed||0),Math.hypot(o.vx||0,o.vz||0))>.12?'move':'idle'):s.phase,actorVisual=p.actorType==='npc'||p.actorType==='enemy'||!!p.aiSource,{name,slot,hasClip}=resolveActorPossession(d,playerRigKey(c,actorVisual),phase==='enter'&&d.preset==='vehicle'?entryActorPhase(s.doorId):phase,clips);
  return name?{state:'possess_'+phase,name,serial:p.actionSerial,hasClip,playbackSlot:slot,constraintMode:hasClip&&['enter','exit'].includes(phase)?'hold':'loop',overlay:null,clear:true}:null
 }
 

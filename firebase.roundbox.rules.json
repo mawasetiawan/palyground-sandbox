@@ -173,6 +173,45 @@
               ".validate": "newData.hasChildren(['epoch','mapId','at']) && newData.child('at').val() == now"
             }
           }
+        },
+        "lan": {
+          "$room": {
+            "$peer": {
+              ".read": "auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && root.child('roundbox/v1/lobbies').child($room).child('members').child(auth.uid).exists() && root.child('roundbox/v1/lobbies').child($room).child('members').child($peer).exists() && (auth.uid == $peer || auth.uid == root.child('roundbox/v1/lobbies').child($room).child('host').val())",
+              "offer": {
+                ".write": "auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && auth.uid == root.child('roundbox/v1/lobbies').child($room).child('host').val() && (!newData.exists() || (root.child('roundbox/v1/lobbies').child($room).child('members').child(auth.uid).exists() && root.child('roundbox/v1/lobbies').child($room).child('members').child($peer).exists()))",
+                ".validate": "newData.hasChildren(['session','sdp','at']) && newData.child('session').isString() && newData.child('session').val().length <= 60 && newData.child('sdp').isString() && newData.child('sdp').val().length <= 24000 && newData.child('at').isNumber() && newData.child('at').val() >= now - 60000 && newData.child('at').val() <= now + 60000",
+                "session": {
+                  ".validate": "newData.isString()"
+                },
+                "sdp": {
+                  ".validate": "newData.isString()"
+                },
+                "at": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "answer": {
+                ".write": "auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && auth.uid == $peer && (!newData.exists() || (root.child('roundbox/v1/lobbies').child($room).child('members').child(auth.uid).exists() && root.child('roundbox/v1/lobbies').child($room).child('members').child($peer).exists()))",
+                ".validate": "newData.hasChildren(['session','sdp','at']) && newData.child('session').isString() && newData.child('session').val().length <= 60 && newData.child('sdp').isString() && newData.child('sdp').val().length <= 24000 && newData.child('at').isNumber() && newData.child('at').val() >= now - 60000 && newData.child('at').val() <= now + 60000",
+                "session": {
+                  ".validate": "newData.isString()"
+                },
+                "sdp": {
+                  ".validate": "newData.isString()"
+                },
+                "at": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          }
         }
       }
     },

@@ -4,7 +4,7 @@ export const recoveryTilt=o=>Math.acos(Math.max(-1,Math.min(1,Math.cos(o.terrain
 export function recoveryPose(o){const p=Object.fromEntries(fields.map(k=>[k,o[k]??0]));return fields.every(k=>Number.isFinite(p[k]))?p:null}
 export function observeVehicleRecovery(o,dt,paused=false){
  let s=states.get(o);if(!s){s={history:[],bad:0,wait:0,sample:0,cursor:0};states.set(o,s)}
- if(paused){s.bad=0;s.wait=0;return null}
+ if(paused||o.grounded===false){s.bad=0;s.wait=0;return null}
  const p=recoveryPose(o),tilt=recoveryTilt(o),t=Math.max(0,Math.min(.075,dt||0));s.wait=Math.max(0,s.wait-t);s.sample+=t;
  if(!p||!Number.isFinite(tilt)||tilt>=65*rad){s.bad+=t;return s.bad>=1-1e-9&&s.wait<=1e-9?s:null}
  s.bad=0;s.cursor=0;

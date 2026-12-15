@@ -1191,3 +1191,16 @@ dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
 @media(max-width:480px){.rb3-fm-radio{left:auto;right:0;bottom:95%;width:92px}.rb3-fm-controls{width:132px}}
 
 .rb3-fm-frequency{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.rb3-fm-station{min-width:0;flex:1;max-width:100%;color:#fff;background:#252a34;border:1px solid #767d89;border-radius:4px;font:600 11px system-ui;padding:4px 2px}.rb3-fm-dot{flex-shrink:0}
+
+/* v0.4.81 FM popup: explicit tracks and overrides for arena-wide form rules. */
+#rb3 .rb3-fm-radio{width:104px;box-sizing:border-box;white-space:normal}
+#rb3 .rb3-fm-controls{box-sizing:border-box;width:174px;max-width:calc(100vw - 24px);min-width:0;padding:7px;grid-template-columns:minmax(0,1fr);gap:5px;overflow:hidden}
+#rb3 .rb3-fm-row{display:grid;grid-template-columns:minmax(0,1fr) 26px;align-items:center;gap:4px;min-width:0;width:100%;box-sizing:border-box}
+#rb3 .rb3-fm-row:nth-child(2){grid-template-columns:26px minmax(0,1fr) 26px}
+#rb3 .rb3-fm-row:nth-child(3){grid-template-columns:14px minmax(0,1fr)}
+#rb3 .rb3-fm-button{width:26px;min-width:0;max-width:26px;height:24px;min-height:0;padding:0;margin:0;box-sizing:border-box}
+#rb3 .rb3-fm-station,#rb3 .rb3-fm-volume{box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:0;padding:0;justify-self:stretch}
+#rb3 .rb3-fm-station{height:24px;font-size:10px;padding:2px}
+#rb3 .rb3-fm-volume{height:20px}
+#rb3 .rb3-fm-caption,#rb3 .rb3-fm-status{min-width:0;overflow-wrap:anywhere}
+@media(max-width:480px){#rb3 .rb3-fm-radio{width:92px}#rb3 .rb3-fm-controls{width:160px}}

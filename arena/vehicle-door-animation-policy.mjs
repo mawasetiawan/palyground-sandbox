@@ -1,0 +1,3 @@
+// Door clips often contain a full rig bake, with only one moving rotation.
+export function movingDoorTracks(clip){return (clip?.tracks||[]).filter(t=>{const size=t.getValueSize(),v=t.values;if(!size||v.length<=size)return false;const quat=/\.quaternion$/.test(t.name);for(let i=size;i<v.length;i+=size){let d=0,neg=0;for(let j=0;j<size;j++){d+=(v[i+j]-v[j])**2;neg+=(v[i+j]+v[j])**2}if((quat?Math.min(d,neg):d)>1e-10)return true}return false})}
+export function isolateDoorClip(clip){const tracks=movingDoorTracks(clip);if(!tracks.length)return null;const c=clip.clone();c.tracks=tracks.map(t=>t.clone());return c}

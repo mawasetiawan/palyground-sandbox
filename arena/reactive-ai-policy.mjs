@@ -1,3 +1,4 @@
+import {vehicleEntryFeedback} from './vehicle-entry-feedback.mjs?v=0.4.76-r2';
 // Host-only reactive AI; one decision per encounter/event, never per rendered frame.
 export const REACTIVE_AI_FIELDS=[
  ['behaviorLODRadius','Reactive behavior LOD radius (m)',35,5,140,1],
@@ -48,7 +49,7 @@ function setAttack(s,target,now,profile){s.attackTarget=target;s.attackUntil=now
 function recruit(w,id,p,target,now,profile,profileFor){
  if(!roll(profile.recruitChance??.5,salt(w,id,'recruit',now)))return 0;
  let n=0;const rows=Object.entries(w.players||{}).filter(([k,q])=>k!==id&&q.aiSource&&q.hp>0&&!q.possession&&!q.held&&dist(p,q)<=(profile.recruitRadius??8)&&Math.abs((p.y||0)-(q.y||0))<1.5).sort((a,b)=>dist(p,a[1])-dist(p,b[1])||a[0].localeCompare(b[0]));
- for(const [k,q] of rows){if(n>=(profile.recruitLimit??3))break;const qp=profileFor(q);if(!qp||!reactiveLOD(w,q,qp))continue;const t=state(q);if(t.attackUntil>now||t.fleeUntil>now||!roll(qp.recruitAcceptChance??.65,salt(w,k,'help:'+id,now)))continue;setAttack(t,target,now,qp);n++}if(n)sayAIBubble(p,'Bantu aku!',now);return n
+ for(const [k,q] of rows){if(n>=(profile.recruitLimit??3))break;const qp=profileFor(q);if(!qp||!reactiveLOD(w,q,qp))continue;const t=state(q);if(t.attackUntil>now||t.fleeUntil>now||!roll(qp.recruitAcceptChance??.65,salt(w,k,'help:'+id,now)))continue;setAttack(t,target,now,qp);n++}if(n)vehicleEntryFeedback(p,'recruit',now);return n
 }
 function annoy(w,id,p,attacker,now,profile,profileFor,kind){
  const q=w.players?.[attacker];if(!isHuman(q)||!reactiveLOD(w,p,profile))return false;const s=state(p);
@@ -77,10 +78,10 @@ export function reactiveInput(w,id,p,c,profile,base,now,probe,resolveCar,profile
   if(blocker){if(s.blocker!==blocker[0]){s.blocker=blocker[0];s.blockAt=now;s.blockDecided=false}else if(!s.blockDecided&&now-s.blockAt>=(profile.annoyanceSeconds??2.5)*1000){s.blockDecided=true;annoy(w,id,p,blocker[0],now,profile,profileFor,'block')}}else{s.blocker=null;s.blockDecided=false}
   let threat=null;const seen=new Set();for(const car of vehicles(w,resolveCar)){if(car.driver===id)continue;const h=incomingVehicle(p,car,c.playerRadius||.38,profile.vehicleDetectRadius??12);if(!h)continue;seen.add(car.id);if(!s.threats.has(car.id)){const ok=roll(profile.vehicleDodgeChance??.8,salt(w,id,'dodge:'+car.id,now));s.threats.set(car.id,ok?{jump:roll(profile.vehicleJumpChance??.35,salt(w,id,'jump:'+car.id,now)),used:false}:null)}const choice=s.threats.get(car.id);if(choice&&!choice.used&&(!threat||h.time<threat.time))threat={...h,choice,car}}
   for(const k of s.threats.keys())if(!seen.has(k))s.threats.delete(k);
-  if(threat&&p.grounded){const {choice,car}=threat;choice.used=true;const dirs=[[threat.x,threat.z],[-threat.x,-threat.z]],score=([x,z])=>(probe?probe(p,x,z):1)+((p.x-car.x)*x+(p.z-car.z)*z)*.02;dirs.sort((a,b)=>score(b)-score(a));s.dodgeX=dirs[0][0];s.dodgeZ=dirs[0][1];s.dodgeUntil=now+900;s.jumpPending=choice.jump}
+  if(threat&&p.grounded){const {choice,car}=threat;choice.used=true;const dirs=[[threat.x,threat.z],[-threat.x,-threat.z]],score=([x,z])=>(probe?probe(p,x,z):1)+((p.x-car.x)*x+(p.z-car.z)*z)*.02;dirs.sort((a,b)=>score(b)-score(a));s.dodgeX=dirs[0][0];s.dodgeZ=dirs[0][1];s.dodgeUntil=now+900;s.jumpPending=choice.jump;vehicleEntryFeedback(p,'dodge',now)}
  }
  if(s.dodgeUntil>now){const [x,z]=safeDirection(p,s.dodgeX,s.dodgeZ,probe);const jump=s.jumpPending&&p.grounded;s.jumpPending=false;p.aiState=jump?'vehicle_jump':'vehicle_dodge';return {...base,x,z,walk:false,jump:(p.jump||0)+(jump?1:0)}}
- if(s.fleeUntil>now){const [x,z]=safeDirection(p,s.fleeX,s.fleeZ,probe);p.aiState='run_from_vehicle';return {...base,x,z,walk:false}}
+ if(s.fleeUntil>now){const [x,z]=safeDirection(p,s.fleeX,s.fleeZ,probe);p.aiState='run_from_vehicle';vehicleEntryFeedback(p,'flee',now);return {...base,x,z,walk:false}}
  const target=reactiveMeleeTarget(p,now),q=target&&w.players?.[target];if(target&&(!isHuman(q)||!canTarget(q)||dist(p,q)>(profile.retaliationRadius??8)*1.5||Math.abs((p.y||0)-(q.y||0))>(c.playerHeight||1.65)*.75)){s.attackUntil=0;s.attackTarget=null;return null}
  if(q){const d=dist(p,q),reach=(c.meleeRadius||1.5)+(c.playerRadius||.38),ready=now>=(p.cooldown||0),[x,z]=d>reach*.85?safeDirection(p,q.x-p.x,q.z-p.z,probe):[0,0];p.aiState=d<=reach?'retaliate_melee':'retaliate_chase';return {...base,x,z,walk:false,aim:Math.atan2(q.x-p.x,q.z-p.z),hit:(p.hit||0)+(d<=reach&&ready&&!p.held?1:0)}}
  return null

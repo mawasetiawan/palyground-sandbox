@@ -82,7 +82,7 @@ export function reactiveInput(w,id,p,c,profile,base,now,probe,resolveCar,profile
  }
  if(s.dodgeUntil>now){const [x,z]=safeDirection(p,s.dodgeX,s.dodgeZ,probe);const jump=s.jumpPending&&p.grounded;s.jumpPending=false;p.aiState=jump?'vehicle_jump':'vehicle_dodge';return {...base,x,z,walk:false,jump:(p.jump||0)+(jump?1:0)}}
  if(s.fleeUntil>now){const [x,z]=safeDirection(p,s.fleeX,s.fleeZ,probe);p.aiState='run_from_vehicle';vehicleEntryFeedback(p,'flee',now);return {...base,x,z,walk:false}}
- const target=reactiveMeleeTarget(p,now),q=target&&w.players?.[target];if(target&&(!isHuman(q)||!canTarget(q)||dist(p,q)>(profile.retaliationRadius??8)*1.5||Math.abs((p.y||0)-(q.y||0))>(c.playerHeight||1.65)*.75)){s.attackUntil=0;s.attackTarget=null;return null}
+ if(profile.role==='enemy'&&(profile.behavior==='hide'||profile.behavior==='ambush')){s.attackTarget=null;s.attackUntil=0;return null}const target=reactiveMeleeTarget(p,now),q=target&&w.players?.[target];if(target&&(!isHuman(q)||!canTarget(q)||dist(p,q)>(profile.retaliationRadius??8)*1.5||Math.abs((p.y||0)-(q.y||0))>(c.playerHeight||1.65)*.75)){s.attackUntil=0;s.attackTarget=null;return null}
  if(q){const d=dist(p,q),reach=(c.meleeRadius||1.5)+(c.playerRadius||.38),ready=now>=(p.cooldown||0),[x,z]=d>reach*.85?safeDirection(p,q.x-p.x,q.z-p.z,probe):[0,0];p.aiState=d<=reach?'retaliate_melee':'retaliate_chase';return {...base,x,z,walk:false,aim:Math.atan2(q.x-p.x,q.z-p.z),hit:(p.hit||0)+(d<=reach&&ready&&!p.held?1:0)}}
  return null
 }

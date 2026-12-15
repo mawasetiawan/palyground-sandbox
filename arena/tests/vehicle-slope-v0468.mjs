@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {slopeSettings,slopeAcceleration,slopeFrame,slopeChassisLift} from '../vehicle-slope-policy.mjs';
+const rad=Math.PI/180,normal=a=>[0,Math.cos(a*rad),-Math.sin(a*rad)],v={gravity:16,maxSlope:50,staticFriction:.95,slidingFriction:.65};
+assert.equal(slopeSettings().stickness,1);
+assert.equal(slopeSettings({stickness:-1}).stickness,0);
+assert(slopeAcceleration(normal(49),v,0).stuck);
+assert(!slopeAcceleration(normal(49),{...v,stickness:0},0).stuck);
+assert(!slopeAcceleration(normal(49),v,2).stuck);
+assert(!slopeAcceleration(normal(54),v,0).stuck);
+const p={x:0,y:.008,z:0},hits=[{x:0,z:0,y:0,normal:normal(30)}],sample=(q,r)=>{const y=q.z*Math.tan(30*rad);return Math.abs(y-q.y)<=r?{y,normal:normal(30)}:null};
+const lift=slopeChassisLift(p,[[0,0,.2]],hits,sample,v);
+assert(lift>.1&&lift<.13);
+assert.equal(slopeChassisLift(p,[[0,0,.2]],hits,()=>({y:.15,normal:[0,1,0]}),v),0);
+assert.equal(slopeChassisLift(p,[],hits,sample,v,.5),null);
+assert(Math.abs(slopeChassisLift(p,[],hits,sample,v,.06)-.052)<1e-8);
+const d={radius:1,height:1.2,vehicle:{...v,wheelbase:2.4,wheelRadius:.35}},pivot=[0,.6,0],o={x:0,y:.008,z:0,angle:0},ramp=(p,r)=>{const y=Math.max(0,p.z-1.2)*Math.tan(30*rad);return Math.abs(y-p.y)<=r?{y,normal:p.z>1.2?normal(30):[0,1,0],source:'entity'}:null};
+const enter=slopeFrame(o,{...o,z:.12},d,pivot,0,ramp);assert(enter);assert(enter.end.terrainPitch<0);

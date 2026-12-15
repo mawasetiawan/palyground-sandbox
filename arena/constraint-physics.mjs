@@ -1,3 +1,4 @@
+import {vehicleEntryFeedback} from './vehicle-entry-feedback.mjs?v=0.4.76-r2';
 import {observeVehicleRecovery,nextRecoveryCandidate,resetRecoveredVehicle} from './vehicle-recovery-policy.mjs?v=0.4.75';
 import {seatedWith,vehicleSeatCount} from './vehicle-door-policy.mjs?v=0.4.73';
 import {vehicleSleepTick as sleepTick,wakeVehicle} from './vehicle-sleep-policy.mjs?v=0.4.69';
@@ -196,10 +197,10 @@ function recoveryDestination(w,id,o,d,c,collider,floor,choice){
  for(const [key,a] of Object.entries(w.items||{}))if(key!==id&&!live(a)&&['ground','reserved','possessed'].includes(a.state)&&touchesPickup(w,id,q,shape,key,a,c))return null;
  return q
 }
-export function stepVehicleRecovery(w,c,dt,collider,floor){
+export function stepVehicleRecovery(w,c,dt,collider,floor,now=w.at||0){
  if(!(dt>0))return;const transferring=new Set();for(const p of Object.values(w.players||{}))if(['enter','exit'].includes(p.possession?.phase))transferring.add(p.possession.itemId);
  let attempted=false;for(const [id,o] of Object.entries(w.items||{})){if(!live(o))continue;const pending=observeVehicleRecovery(o,dt,transferring.has(id)||o.trafficActive&&o.trafficLOD<2);if(!pending||attempted)continue;const d=itemDefinition(w,o,c).possession;if(d.preset!=='vehicle')continue;attempted=true;
-  const q=recoveryDestination(w,id,o,d,c,collider,floor,nextRecoveryCandidate(pending,o));if(!q)continue;
-  resetRecoveredVehicle(o,q);wakeVehicle(o);wheelRates.delete(o);for(const p of Object.values(w.players||{}))if(p.possession?.itemId===id&&p.possession.phase==='active')p.teleportSeq=(p.teleportSeq||0)+1;
+  const q=recoveryDestination(w,id,o,d,c,collider,floor,nextRecoveryCandidate(pending,o));if(!q){vehicleEntryFeedback(w.players?.[o.useBy],'recoveryWait',now);continue;}
+  resetRecoveredVehicle(o,q);vehicleEntryFeedback(w.players?.[o.useBy],'recovered',now);wakeVehicle(o);wheelRates.delete(o);for(const p of Object.values(w.players||{}))if(p.possession?.itemId===id&&p.possession.phase==='active')p.teleportSeq=(p.teleportSeq||0)+1;
  }
 }

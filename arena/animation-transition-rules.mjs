@@ -1,8 +1,8 @@
 import {sanitizeMatrixFields} from './locomotion-transition-matrix.mjs?v=0.3.91';
 // State-to-state visual blending, independent of gameplay conditions.
 export const TRANSITION_CURVES=['linear','smoothstep','smootherstep','cosine'];
-export const TRANSITION_STATES=['idle','walk','run','move','jump','fall','land','dash_loop','prone_idle','fly_idle','fly_move','hit','hit_reaction','charge','throw','pickup','interact','navigation_failed','death'];
-const gait=new Set(['idle','walk','run','move']),priority=new Set(['hit','hit_reaction','death','dash_loop','throw','pickup','interact']);
+export const TRANSITION_STATES=['idle','walk','run','sprint','move','jump','fall','land','dash_loop','prone_idle','fly_idle','fly_move','hit','hit_reaction','charge','throw','pickup','interact','navigation_failed','death'];
+const gait=new Set(['idle','walk','run','sprint','move']),priority=new Set(['hit','hit_reaction','death','dash_loop','throw','pickup','interact']);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 export const transitionKey=(from,to)=>'transition_'+from+'_'+to;
 export function sanitizeTransition(v={}){const r=sanitizeMatrixFields(v);if(typeof v.transitionDuration==='number'&&Number.isFinite(v.transitionDuration))r.transitionDuration=clamp(v.transitionDuration,0,1);if(TRANSITION_CURVES.includes(v.transitionCurve))r.transitionCurve=v.transitionCurve;return r}

@@ -49,7 +49,7 @@ function setAttack(s,target,now,profile){s.attackTarget=target;s.attackUntil=now
 function recruit(w,id,p,target,now,profile,profileFor){
  if(!roll(profile.recruitChance??.5,salt(w,id,'recruit',now)))return 0;
  let n=0;const rows=Object.entries(w.players||{}).filter(([k,q])=>k!==id&&q.aiSource&&q.hp>0&&!q.possession&&!q.held&&dist(p,q)<=(profile.recruitRadius??8)&&Math.abs((p.y||0)-(q.y||0))<1.5).sort((a,b)=>dist(p,a[1])-dist(p,b[1])||a[0].localeCompare(b[0]));
- for(const [k,q] of rows){if(n>=(profile.recruitLimit??3))break;const qp=profileFor(q);if(!qp||qp.behavior==='ally'||!reactiveLOD(w,q,qp))continue;const t=state(q);if(t.attackUntil>now||t.fleeUntil>now||!roll(qp.recruitAcceptChance??.65,salt(w,k,'help:'+id,now)))continue;setAttack(t,target,now,qp);n++}if(n)vehicleEntryFeedback(p,'recruit',now);return n
+ for(const [k,q] of rows){if(n>=(profile.recruitLimit??3))break;const qp=profileFor(q);if(!qp||qp.role==='ally'||!reactiveLOD(w,q,qp))continue;const t=state(q);if(t.attackUntil>now||t.fleeUntil>now||!roll(qp.recruitAcceptChance??.65,salt(w,k,'help:'+id,now)))continue;setAttack(t,target,now,qp);n++}if(n)vehicleEntryFeedback(p,'recruit',now);return n
 }
 function annoy(w,id,p,attacker,now,profile,profileFor,kind){
  const q=w.players?.[attacker];if(!isHuman(q)||!reactiveLOD(w,p,profile))return false;const s=state(p);

@@ -160,10 +160,10 @@ function stepPossessionImpl(w,id,p,inp,actions,c,dt,now,collider,floor,fresh){
   else if(elapsed>seconds+d.approachTimeout){if(entering){if(vehicle)failVehicleEntry(w,id,p,c,collider,now,2);else releasePossession(w,id,p,c,collider)}else {pose(p,point('seat'));phase(p,'active',now)}}else if(entering&&vehicle&&!arrived){const old=approachProgress.get(p);if(!old||distance(old,p)>.08)approachProgress.set(p,{x:p.x,y:p.y,z:p.z,at:now});else if(now-old.at>2200){failVehicleEntry(w,id,p,c,collider,now,2)}}return true
  }
  if(vehicle&&!driver){pose(p,point('seat'));p.angle=yaw;p.grounded=true;p.action='possess_active';return true}
- if(vehicle&&vehicleBoardingBusy(w,o,id))inp={...inp,x:0,z:0,vehicleBrake:true,vehicleReverse:false,driveAssist:false};
+ const boarding=vehicle&&vehicleBoardingBusy(w,o,id);if(boarding)inp={...inp,x:0,z:0,vehicleDriving:true,vehicleBrake:true,vehicleReverse:false,driveAssist:false};
  if(d.preset==='vehicle'&&inp.vehicleDriving===false)inp={...inp,x:0,z:0,vehicleBrake:false,vehicleReverse:false,driveAssist:false};
  if(vehicle&&((o.vehicleImpactUntil||0)>now||Math.abs(o.impactYawRate||0)>.02)){stepExitConstraint(w,s.itemId,o,d,c,dt,collider,floor,d.vehicle.drag,p,id);pose(p,point('seat'));p.angle=(o.angle||0)+seatPose.facing*Math.PI/180;p.grounded=true;p.action='possess_active';return true}delete o.vehicleImpactUntil;
- if(p.aiSource&&d.preset==='vehicle')inp=trafficRecovery(w,s.itemId,o,d,row,inp,c,dt,now,collider,floor,p);if(p.aiSource&&inp.trafficEmergency){o.driveSpeed=o.vx=o.vz=o.inertiaX=o.inertiaZ=0}if(vehicle)updateGears(o,{...d.vehicle,controlMode:inp.trafficRecoveryReverse?'classic':p.aiSource?'directional':vehicleStyle(c,d)},inp,actions,!!p.aiSource);if(!p.aiSource||!stepTrafficLODDrive(w,s.itemId,o,d,row,inp,c,dt))stepDrivenConstraint(w,s.itemId,o,d,row,inp,actions,c,dt,now,collider,floor,p,id,!!p.aiSource);
+ if(p.aiSource&&d.preset==='vehicle'&&!boarding)inp=trafficRecovery(w,s.itemId,o,d,row,inp,c,dt,now,collider,floor,p);if(p.aiSource&&inp.trafficEmergency){o.driveSpeed=o.vx=o.vz=o.inertiaX=o.inertiaZ=0}if(vehicle)updateGears(o,{...d.vehicle,controlMode:inp.trafficRecoveryReverse?'classic':p.aiSource?'directional':vehicleStyle(c,d)},inp,actions,!!p.aiSource);if(boarding||!p.aiSource||!stepTrafficLODDrive(w,s.itemId,o,d,row,inp,c,dt))stepDrivenConstraint(w,s.itemId,o,d,row,inp,actions,c,dt,now,collider,floor,p,id,!!p.aiSource);
  pose(p,point('seat'));p.angle=(o.angle||0)+seatPose.facing*Math.PI/180;p.grounded=true;p.inputX=Number(inp.x)||0;p.inputZ=Number(inp.z)||0;p.walking=inp.walk===true;p.action='possess_active';return true
 }
 export function possessionAnimation(p,w,c,clips){
@@ -216,3 +216,6 @@ function freePoint(...args){if(!entryTraceScope())return freePointImpl(...args);
 function looseClear(...args){if(!entryTraceScope())return looseClearImpl(...args);const t=performance.now();let ok=false;try{return ok=looseClearImpl(...args)}finally{entryMetric('loose-clear',performance.now()-t,!ok)}}
 
 function transferClear(...args){if(!entryTraceScope())return transferClearImpl(...args);const t=performance.now();let ok=false;try{return ok=transferClearImpl(...args)}finally{entryMetric('transfer',performance.now()-t,!ok)}}
+
+// Reattach every seated actor after the authoritative chassis update, independent of tick order or AI LOD.
+export function syncVehicleSeats(w,c){for(const p of Object.values(w.players||{})){const s=p.possession;if(s?.phase!=='active')continue;const o=w.items?.[s.itemId];if(!o)continue;const d=itemDefinition(w,o,c).possession;if(d?.preset!=='vehicle')continue;const seat=possessionSeat(d,s.doorId);pose(p,localPoint(o,itemActor(w,o.actorId),seat.seat));p.angle=(o.angle||0)+seat.facing*Math.PI/180}}

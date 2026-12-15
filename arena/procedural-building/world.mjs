@@ -41,3 +41,20 @@ export function buildingAttributes(g,id,{includeRooms=false}={}){const p=buildin
 export function buildingRooms(g,id){const p=buildingIndex(g)?.plan(id);if(!p||p.huge)return [];if(!p.roomMetadata){try{p.roomMetadata=generateBuilding(p,0).rooms.map(r=>({...r,center:r.center.map((v,i)=>v+p.origin[i]),bounds:r.bounds.map((v,i)=>v+p.origin[i%2===0?0:2]),...(r.entry?{entry:r.entry.map((v,i)=>v+p.origin[i])}:{})}))}catch{p.roomMetadata=[]}}return p.roomMetadata.map(r=>({...r}))}
 export function nearestBuildingEntrance(g,p,{range=25,accessibleOnly=true,category=null,minClearWidth=0}={}){const idx=buildingIndex(g);if(!idx)return null;let best=null;for(const r of idx.near(p.x,p.z,range)){const q=idx.plan(r.id);if(category&&q.category!==category)continue;for(const d of q.doors){if(accessibleOnly&&!d.accessible||d.clearWidth<minClearWidth)continue;const distance=Math.hypot(p.x-d.outside[0],p.z-d.outside[2],(p.y||0)-d.outside[1]);if(distance<=range&&(!best||distance<best.distance))best={...d,buildingId:q.id,category:q.category,distance}}}return best}
 export function selectBuildingLOD(distance,previous,settings){const {near,mid,far}=settings,h=8;if(previous===0&&distance<=near+h)return 0;if(previous===1&&distance>near-h&&distance<=mid+h)return 1;if(previous===2&&distance>mid-h&&distance<=far+h)return 2;return distance<=near?0:distance<=mid?1:distance<=far?2:3}
+
+// A doorway waypoint is only a local hint, never a replacement for collision or path probes.
+export function buildingNavigationWaypoint(g,from,to,{radius=.38}={}){
+ const idx=buildingIndex(g);if(!idx||!from||!to||![from.x,from.z,to.x,to.z].every(Number.isFinite))return null;
+ const find=p=>idx.query([p.x,p.z,p.x,p.z]).find(r=>contains(r.points,p.x,p.z));
+ const a=find(from),b=find(to);if(a===b)return null;
+ const leaving=!!a,row=a||b,plan=idx.plan(row.id);
+ if(!plan)return null;
+ const floor=plan.origin[1]+.24,insideActor=leaving?from:to;
+ if(Number.isFinite(insideActor.y)&&Math.abs(insideActor.y-floor)>1.15)return null;
+ const door=plan.doors.filter(d=>d.accessible&&d.state==='open'&&d.clearWidth>=2*radius+.05).sort((a,b)=>Math.hypot(from.x-a.position[0],from.z-a.position[2])-Math.hypot(from.x-b.position[0],from.z-b.position[2]))[0];
+ if(!door)return null;
+ const dx=from.x-door.position[0],dz=from.z-door.position[2],n=door.normal,depth=dx*n[0]+dz*n[2],lateral=Math.abs(dx*n[2]-dz*n[0]);
+ const stage=leaving?door.inside:door.outside,aligned=lateral<=Math.max(.12,door.clearWidth/2-radius)&&Math.abs(depth)<=1.65;
+ const next=aligned?(leaving?door.outside:door.inside):stage;
+ return {x:next[0],y:next[1],z:next[2],buildingId:plan.id,doorId:door.id};
+}

@@ -1,4 +1,4 @@
-// Four alternative doors, one exclusive driver. +Z forward, +X driver's left.
+// Four independent door/seat pairs, one exclusive driver. +Z forward, +X driver's left.
 export const ENTRY_DOORS=['FL','FR','RL','RR'];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),num=(v,d,a,b)=>Number.isFinite(v)?clamp(v,a,b):d,vec=(v,d)=>d.map((x,i)=>num(v?.[i],x,-20,20));
 export function normalizeEntryDoors(d={}){const a=d.approach||[-1.4,0,0],seat=d.seat||[0,.65,0],legacy=(a[2]<-.1?'R':'F')+(a[0]<0?'R':'L'),x=Math.max(.5,Math.abs(a[0]),(d.radius||.85)+.25),z=Math.max(.3,(d.vehicle?.wheelbase||2.4)*.25),raw=d.entryDoors;

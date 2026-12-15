@@ -1189,3 +1189,5 @@ dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
 .rb3-fm-volume-label{color:#ffdc55}
 .rb3-fm-status{font:10px/1.3 system-ui;color:#d5d9e0;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:480px){.rb3-fm-radio{left:auto;right:0;bottom:95%;width:92px}.rb3-fm-controls{width:132px}}
+
+.rb3-fm-frequency{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.rb3-fm-station{min-width:0;flex:1;max-width:100%;color:#fff;background:#252a34;border:1px solid #767d89;border-radius:4px;font:600 11px system-ui;padding:4px 2px}.rb3-fm-dot{flex-shrink:0}

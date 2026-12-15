@@ -1,7 +1,7 @@
 import {linkedVehicle,diffClassPatch} from './vehicle-class-inheritance.mjs?v=0.4.81';
 import {isVehicleDefinition} from './vehicle-class-storage.mjs?v=0.4.72';
 import {ENTITY_TYPES} from './entity-class-policy.mjs?v=0.4.61';
-import {effectiveItemDefinition,normalizeActor,normalizeDefinition,serializeWorldLayout,MAX_AI_ACTORS} from './world-config.mjs?v=0.4.17';
+import {effectiveItemDefinition,normalizeActor,normalizeDefinition,serializeWorldLayout,MAX_AI_ACTORS,MAX_ITEM_DEFINITIONS} from './world-config.mjs?v=0.4.17';
 export const RACK_KEY='rb3.objectTemplates.v1',RACK_LIMIT=128;
 const clone=v=>JSON.parse(JSON.stringify(v)),schema='roundbox.object-template-rack/1',types=['scene','item','spawn','npc','enemy','ai_spawner','route',...ENTITY_TYPES];
 function validId(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{1,48}$/.test(v)}
@@ -30,13 +30,13 @@ export function instantiateTemplate(template,layout,cfg,{actorId,definitionId,po
  if(!validId(actorId)||layout.actors.some(r=>r.id===actorId))throw Error('Fresh actor ID required.');if(lobbyOnly&&!['scene','spawn'].includes(a.type))throw Error('This actor type is not allowed in Lobby.');
  if(layout.actors.length>=64)throw Error('Maximum 64 actors.');const next={...layout,actors:layout.actors.slice(),definitions:layout.definitions.slice()};a.id=actorId;a.name=template.name;a.position=position.slice();delete a.itemAttributeGroup;if(template.entryKind==='entity')a.entityClassId=template.id;
  if(a.ai?.routeId&&(template.scope!==scope||!layout.actors.some(r=>r.type==='route'&&r.id===a.ai.routeId))){if(!clearRoute)throw Error('Template route belongs to another map. Confirm to place without that route.');a.ai.routeId=''}
- if(template.definition){const normal=normalizeDefinition({...template.definition,id:definitionId},cfg),linked=isBankEntity(template)&&isVehicleDefinition(normal)&&a.type==='item',existing=linked&&next.actors.find(row=>linkedVehicle(row)&&row.entityClassId===template.id),usedByMaster=new Set(next.actors.filter(linkedVehicle).map(row=>row.defId));let d=existing?next.definitions.find(d=>d.id===existing.defId):linked?null:next.definitions.find(d=>!usedByMaster.has(d.id)&&equalDefinition(normalizeDefinition(d,cfg),normal));if(!d){if(next.definitions.length>=24)throw Error('Maximum 24 item definitions; rack unchanged.');if(!validId(definitionId)||next.definitions.some(d=>d.id===definitionId))throw Error('Fresh definition ID required.');d=normal;next.definitions.push(d)}
+ if(template.definition){const normal=normalizeDefinition({...template.definition,id:definitionId},cfg),linked=isBankEntity(template)&&isVehicleDefinition(normal)&&a.type==='item',existing=linked&&next.actors.find(row=>linkedVehicle(row)&&row.entityClassId===template.id),usedByMaster=new Set(next.actors.filter(linkedVehicle).map(row=>row.defId));let d=existing?next.definitions.find(d=>d.id===existing.defId):linked?null:next.definitions.find(d=>!usedByMaster.has(d.id)&&equalDefinition(normalizeDefinition(d,cfg),normal));if(!d){if(next.definitions.length>=MAX_ITEM_DEFINITIONS)throw Error('Maximum '+MAX_ITEM_DEFINITIONS+' item definitions; rack unchanged.');if(!validId(definitionId)||next.definitions.some(d=>d.id===definitionId))throw Error('Fresh definition ID required.');d=normal;next.definitions.push(d)}
  if(a.type==='item'){a.defId=d.id;delete a.itemOverrides;delete a.classPossessionPatch;delete a.vehicleClassLinked;if(linked)a.vehicleClassLinked=true}
  if(a.type==='route'&&a.traffic?.spawn?.source)a.traffic.spawn.source='def:'+d.id
  }
  const row=normalizeActor(a,cfg.arena);if(!row)throw Error('Invalid template actor.');next.actors.push(row);
  if(next.actors.reduce((n,a)=>n+(a.ai?.count||0),0)>MAX_AI_ACTORS)throw Error('Maximum '+MAX_AI_ACTORS+' AI actors.');
- serializeWorldLayout(next,cfg);if(JSON.stringify(next).length>24000)throw Error('World layout exceeds 24 KB. Template not placed.');return {layout:next,actor:row}
+ serializeWorldLayout(next,cfg);return {layout:next,actor:row}
 }
 
 // Map snapshots remain authoritative in multiplayer. Synchronize a rack master explicitly per map.

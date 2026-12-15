@@ -1,11 +1,11 @@
-import {rankEntryDoors} from './vehicle-door-policy.mjs?v=0.4.71';
+import {rankEntryDoors,availableVehicleDoors} from './vehicle-door-policy.mjs?v=0.4.71';
 import {heightAt} from './world-gis.mjs?v=0.4.21';
 import {worldTerrain} from './gis-surface-policy.mjs?v=0.4.41';
 import {localPoint} from './possession-config.mjs?v=0.3.92';
 // Range uses the same ground-relative entry reference for human and AI. Keep the
 // vertical check: a pawn on a different floor cannot enter through a ceiling.
 function entryReference(w,o,d,row,point){const q=localPoint(o,row,point),g=worldTerrain(w);if(!g||d.preset!=='vehicle'||Math.abs(q.x)>g.size/2||Math.abs(q.z)>g.size/2)return q;const y=heightAt(g,q.x,q.z);return Number.isFinite(y)?{...q,y:Math.max(q.y,y)}:q}
-export function vehicleEntryChoices(w,o,d,row,p,excluded=[]){return d.preset==='vehicle'?rankEntryDoors(d,p,point=>entryReference(w,o,d,row,point),excluded):[]}
+export function vehicleEntryChoices(w,o,d,row,p,excluded=[],role=null){if(d.preset!=='vehicle')return [];const allowed=new Set(availableVehicleDoors(o,d,excluded,role).map(q=>q.id));return rankEntryDoors(d,p,point=>entryReference(w,o,d,row,point),excluded).filter(q=>allowed.has(q.id))}
 export function vehicleEntryReference(w,o,d,row,p=null){if(d.preset==='vehicle'&&p)return vehicleEntryChoices(w,o,d,row,p)[0]?.point||null;return entryReference(w,o,d,row,d.approach)}
 export function entryDistance(p,q){if(!q)return Infinity;return Math.hypot(p.x-q.x,(p.y||0)-q.y,p.z-q.z)}
 // Try the authored door side first, then bounded lateral alternatives, never the opposite door.

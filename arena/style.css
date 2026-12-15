@@ -1204,3 +1204,13 @@ dialog.rb3-asset-inspector{width:min(1000px,94vw);padding:14px}
 #rb3 .rb3-fm-volume{height:20px}
 #rb3 .rb3-fm-caption,#rb3 .rb3-fm-status{min-width:0;overflow-wrap:anywhere}
 @media(max-width:480px){#rb3 .rb3-fm-radio{width:92px}#rb3 .rb3-fm-controls{width:160px}}
+
+/* Room transport labels — compact, no new HUD panel. */
+#rb3 .rb3-room-network-label{box-sizing:border-box;max-width:100%;font:700 10px/1.4 system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:-5px 0 6px;color:#e3e9f2}
+#rb3 .rb3-roster-row>span{min-width:0;flex:1}
+#rb3 .rb3-roster-flags{display:flex;align-items:center;gap:3px;flex-shrink:0}
+#rb3 .rb3-roster-route{font:700 9px/1.2 system-ui;white-space:nowrap;border-radius:3px;padding:2px 3px;background:#46536b;color:#fff;text-shadow:none}
+#rb3 :is(.rb3-room-network-label,#rb3-room-network)[data-route=lan],#rb3 .rb3-roster-route[data-route=lan]{color:#9bf2bd}
+#rb3 :is(.rb3-room-network-label,#rb3-room-network)[data-route=hybrid]{color:#ffda83}
+#rb3 :is(.rb3-room-network-label,#rb3-room-network)[data-route=offline]{color:#ff9a91}
+@media(max-width:700px){#rb3 .rb3-roster-route{font-size:8px;padding:1px 2px}#rb3 .rb3-roster-flags{gap:2px}}

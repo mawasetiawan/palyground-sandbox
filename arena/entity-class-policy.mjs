@@ -1,3 +1,4 @@
+import {actorHeight,actorRadius} from './actor-effects.mjs?v=0.3.44';
 import {normalizeTeams} from './team-policy.mjs?v=0.4.89';
 // Data-only class schemas. Runtime-supported settings are distinguished from planned ones.
 const e=(key,label,value,options)=>({key,label,value,options}),n=(key,label,value,min,max,step=1)=>({key,label,value,min,max,step}),t=(key,label,value='')=>({key,label,value}),b=(key,label,value=true)=>({key,label,value});
@@ -19,6 +20,17 @@ export const ENTITY_TYPES=Object.keys(ENTITY_CLASSES);
 export const ENTITY_RUNTIME_TYPES=['extraction_area','regen_area','damage_area','team_selection_area','collectible'];
 export function normalizeEntity(type,raw={}){const out={};for(const f of Object.values(ENTITY_CLASSES[type]?.tabs||{}).flat()){const x=raw?.[f.key],d=f.value;out[f.key]=f.options?f.options.includes(x)?x:d:typeof d==='number'?typeof x==='number'&&Number.isFinite(x)?Math.max(f.min,Math.min(f.max,x)):d:typeof d==='boolean'?typeof x==='boolean'?x:d:typeof x==='string'?x.slice(0,f.key==='tracks'||f.key==='parts'?16000:128):d}if(type==='team_selection_area')out.teams=normalizeTeams(raw);return out}
 export function entityContains(row,p){const s=row.entity,[x,y,z]=row.position,[sx,sy,sz]=row.scale,a=(row.rotation[1]||0)*Math.PI/180,dx=p.x-x,dz=p.z-z,lx=(dx*Math.cos(a)-dz*Math.sin(a))/sx,lz=(dx*Math.sin(a)+dz*Math.cos(a))/sz,ly=((p.y||0)-y)/sy;if(ly<-.05||ly>s.height)return false;if(s.shape==='sphere')return (lx/(s.width/2))**2+(lz/(s.depth/2))**2+((ly-s.height/2)/(s.height/2))**2<=1;if(s.shape==='cylinder')return (lx/(s.width/2))**2+(lz/(s.depth/2))**2<=1;return Math.abs(lx)<=s.width/2&&Math.abs(lz)<=s.depth/2}
+// Team selection overlaps the pawn body, not merely the feet. Other entity volumes retain their original semantics.
+export function teamAreaContains(row,p,c={}){
+ const s=row?.entity;if(!s||!p||!Number.isFinite(p.x)||!Number.isFinite(p.z))return false;
+ const [x,y,z]=row.position,[sx,sy,sz]=row.scale,a=(row.rotation[1]||0)*Math.PI/180,dx=p.x-x,dz=p.z-z,lx=(dx*Math.cos(a)-dz*Math.sin(a))/sx,lz=(dx*Math.sin(a)+dz*Math.cos(a))/sz;
+ const cfg={...c,playerHeight:Number.isFinite(c.playerHeight)?c.playerHeight:1.65,playerRadius:Number.isFinite(c.playerRadius)?c.playerRadius:.38},height=actorHeight(p,cfg),radius=actorRadius(p,cfg),feet=(p.y||0)-y,lo=feet/sy,hi=(feet+height)/sy;
+ if(hi<-.04/sy||lo>s.height+.04/sy)return false;
+ const rx=s.width/2+radius/sx,rz=s.depth/2+radius/sz;
+ if(s.shape==='sphere'){const cy=s.height/2,dy=Math.max(0,lo-cy,cy-hi);return (lx/rx)**2+(lz/rz)**2+(dy/(s.height/2))**2<=1}
+ if(s.shape==='cylinder')return (lx/rx)**2+(lz/rz)**2<=1;
+ return Math.abs(lx)<=rx&&Math.abs(lz)<=rz
+}
 const human=p=>p&&!p.aiSource&&p.actorType!=='npc'&&p.actorType!=='enemy';
 export function targetMatches(s,p){return s.target==='all'||s.target==='player'&&human(p)||s.target==='npc'&&p.actorType==='npc'||s.target==='enemy'&&p.actorType==='enemy'||s.target==='ally'&&p.actorType==='ally'||s.target==='team'&&!!s.targetTeam&&p.teamId===s.targetTeam}
 export const entityKey=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(x)&&!['__proto__','constructor','prototype','toString','valueOf','hasOwnProperty','isPrototypeOf','propertyIsEnumerable','toLocaleString','__defineGetter__','__defineSetter__','__lookupGetter__','__lookupSetter__'].includes(x)?x:'';

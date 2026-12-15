@@ -1,4 +1,4 @@
-import {minimapSettings} from './minimap-policy.mjs?v=0.4.54';
+import {minimapSettings} from './minimap-policy.mjs?v=0.4.82';
 import {screenAnchor,anchorOffset} from './screen-anchor.mjs?v=0.4.50';
 import {defaultLoading,validateLoading,loadingImagePath} from './loading-screen.mjs?v=0.3.37';
 // UI-only layout: stable selector registry, independent responsive profiles, no HTML in saved data.

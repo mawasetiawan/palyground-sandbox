@@ -1,7 +1,8 @@
+import {observeVehicleRecovery,nextRecoveryCandidate,resetRecoveredVehicle} from './vehicle-recovery-policy.mjs?v=0.4.75';
 import {seatedWith,vehicleSeatCount} from './vehicle-door-policy.mjs?v=0.4.73';
 import {vehicleSleepTick as sleepTick,wakeVehicle} from './vehicle-sleep-policy.mjs?v=0.4.69';
 import {slopeFrame,slopeAcceleration,averageNormal,slopeChassisLift} from './vehicle-slope-policy.mjs?v=0.4.68';
-import {wheelContacts,supportBalance,supportTilt,rotateAboutSupport,chassisSupportPoints,bodyContacts,gravityPoseAllowed,upright,surfaceBodyContact} from './vehicle-wheel-support.mjs?v=0.4.64';
+import {wheelFootprint,localOffset,wheelContacts,supportBalance,supportTilt,rotateAboutSupport,chassisSupportPoints,bodyContacts,gravityPoseAllowed,upright,surfaceBodyContact} from './vehicle-wheel-support.mjs?v=0.4.64';
 import {heightAt} from './world-gis.mjs?v=0.4.21';
 import {capturedLayout} from './world-config.mjs?v=0.4.50';
 import {boundaryFor,shapeInsideBoundary,insideBoundary,boundaryTrace,boundaryViolation} from './world-boundary.mjs?v=0.4.50';
@@ -177,3 +178,28 @@ export function stepParkedConstraints(w,c,dt,collider,floor){if(!(dt>0))return;f
 export function projectileVehicleContact(w,c,projectile,start,end,meshHit,sweep,now){if(!meshHit)return null;let target=null;for(const [id,o] of Object.entries(w.items||{})){if(!physical(o))continue;const d=itemDefinition(w,o,c);if(d.possession.preset!=='vehicle')continue;const hit=sweep(obstacleCollider(w,c,null,null,id),start,end);if(hit&&Math.abs(hit.t-meshHit.t)<.00001){target={o,d,hit};break}}if(!target)return null;const {o,d,hit}=target,normal=hit.normal,center=vehicleCenter(o,o.vehiclePivot||constraintPivot(w,o.actorId,o,d.possession)),dx=center.x-start[0],dz=center.z-start[2],nx=Array.isArray(normal)?-normal[0]:dx,nz=Array.isArray(normal)?-normal[2]:dz,ma=physicsMass(itemDefinition(w,projectile,c)),mb=physicsMass(d),result=collisionImpulse({x:projectile.vx,z:projectile.vz},{x:o.vx,z:o.vz},nx,nz,ma,mb,d.possession.vehicle.impactBounce);if(!result)return null;if(o.state!=='reserved')applyChassisImpulse(o,result.bx,result.bz,d.possession,now,mb,ma,{...result,trace:hit.trace},'projectile');return {vx:result.ax,vz:result.az}}
 
 export function forgetStreamConstraint(w,id){const s=store(w);s.poses.delete(id);s.surfaces.delete(id)}
+
+// Revalidate the destination against current geometry. One trial per host tick.
+function recoveryDestination(w,id,o,d,c,collider,floor,choice){
+ const terrain=worldTerrain(w),base=terrain&&collider&&Object.hasOwn(collider,'vehicleObstacles')?collider.vehicleObstacles:collider,pivot=constraintPivot(w,id,o,d),scaled=scaledVehiclePossession(d,itemActor(w,o.actorId)),rest=vehicleRestShape(w,id,o),bottom=rest?.min?.[1]??0,boundary=boundaryFor(capturedLayout(w),c),sample=(p,reach)=>wheelSurface(terrain,base,floor,p,reach),limit=Math.cos(Math.min(55,scaled.vehicle.maxSlope||50)*Math.PI/180)-.015;
+ let q=choice.pose;
+ if(!q){if(![o.x,o.y??0,o.z,o.angle??0].every(Number.isFinite))return null;const a=o.angle||0,dist=Math.max(1.5,scaled.radius*2.5),offsets=[[0,0],[dist,0],[-dist,0],[0,dist],[0,-dist]],off=offsets[choice.local];if(!off)return null;q={x:o.x+off[0],z:o.z+off[1],y:o.y||0,angle:a,terrainPitch:0,terrainRoll:0};
+  const middle=sample({x:q.x,y:q.y+bottom,z:q.z},Math.max(3.5,scaled.height*1.5));if(!middle||middle.normal[1]<limit)return null;q.y=middle.y-bottom;
+  const n=middle.normal,cs=Math.cos(a),sn=Math.sin(a),nx=n[0]*cs-n[2]*sn,nz=n[0]*sn+n[2]*cs;q.terrainPitch=Math.atan2(nz,n[1]);q.terrainRoll=Math.atan2(-nx,Math.hypot(n[1],nz));
+  const heights=[];for(const wheel of wheelFootprint(scaled,pivot,bottom)){const v=localOffset(wheel.local,q),p={x:q.x+v[0],y:q.y+v[1],z:q.z+v[2]},h=sample(p,.3);if(!h||h.normal[1]<limit)return null;heights.push(h.y-v[1])}if(Math.max(...heights)-Math.min(...heights)>.035)return null;q.y=Math.max(...heights)+.008;
+ }
+ if(!upright(q))return null;const tires=wheelContacts(q,scaled,pivot,bottom,sample);if(tires.length!==4||!supportBalance(q,pivot,tires).stable||tires.some(h=>!h.hit.normal||h.hit.normal[1]<limit))return null;
+ const shape=constraintShape(w,id,q),collision=obstacleCollider(w,c,collider,id,null,true);
+ if(!withinArena(q,shape,scaled,c,boundary)||floor&&q.y+(shape?.floorMinY??shape?.min?.[1]??0)<-.002||terrain&&q.y<(vehicleTerrainFloor(terrain,q,shape,scaled)??-Infinity)-.01)return null;
+ if(shape?overlapRotation(collision,shape,q):collision?.count&&capsuleOverlap(collision,q,scaled.radius,Math.max(2*scaled.radius,scaled.height)))return null;
+ for(const p of Object.values(w.players||{}))if(!seatedWith(p,id)&&p.hp>0&&hitsPawn(w,id,q,p,c,shape))return null;
+ for(const [key,a] of Object.entries(w.items||{}))if(key!==id&&!live(a)&&['ground','reserved','possessed'].includes(a.state)&&touchesPickup(w,id,q,shape,key,a,c))return null;
+ return q
+}
+export function stepVehicleRecovery(w,c,dt,collider,floor){
+ if(!(dt>0))return;const transferring=new Set();for(const p of Object.values(w.players||{}))if(['enter','exit'].includes(p.possession?.phase))transferring.add(p.possession.itemId);
+ let attempted=false;for(const [id,o] of Object.entries(w.items||{})){if(!live(o))continue;const pending=observeVehicleRecovery(o,dt,transferring.has(id)||o.trafficActive&&o.trafficLOD<2);if(!pending||attempted)continue;const d=itemDefinition(w,o,c).possession;if(d.preset!=='vehicle')continue;attempted=true;
+  const q=recoveryDestination(w,id,o,d,c,collider,floor,nextRecoveryCandidate(pending,o));if(!q)continue;
+  resetRecoveredVehicle(o,q);wakeVehicle(o);wheelRates.delete(o);for(const p of Object.values(w.players||{}))if(p.possession?.itemId===id&&p.possession.phase==='active')p.teleportSeq=(p.teleportSeq||0)+1;
+ }
+}

@@ -76,12 +76,6 @@
       "event": "idle"
     },
     {
-      "id": "move",
-      "label": "Move (Fallback)",
-      "mode": "loop",
-      "event": "move"
-    },
-    {
       "id": "walk",
       "label": "Walk",
       "mode": "loop",
@@ -290,25 +284,25 @@
     },
     {
       "id": "vehicle_enter_fl",
-      "label": "Vehicle · Enter FL",
+      "label": "Actor · Enter FL",
       "mode": "once",
       "event": "vehicle_enter_fl"
     },
     {
       "id": "vehicle_enter_fr",
-      "label": "Vehicle · Enter FR",
+      "label": "Actor · Enter FR",
       "mode": "once",
       "event": "vehicle_enter_fr"
     },
     {
       "id": "vehicle_enter_rl",
-      "label": "Vehicle · Enter RL",
+      "label": "Actor · Enter RL",
       "mode": "once",
       "event": "vehicle_enter_rl"
     },
     {
       "id": "vehicle_enter_rr",
-      "label": "Vehicle · Enter RR",
+      "label": "Actor · Enter RR",
       "mode": "once",
       "event": "vehicle_enter_rr"
     },
@@ -359,6 +353,30 @@
       "label": "Navigation Failed · Character Event",
       "mode": "once",
       "event": "navigation_failed"
+    },
+    {
+      "id": "vehicle_door_fl",
+      "label": "Vehicle · Door Open / Close FL",
+      "mode": "once",
+      "event": "vehicle_door_fl"
+    },
+    {
+      "id": "vehicle_door_fr",
+      "label": "Vehicle · Door Open / Close FR",
+      "mode": "once",
+      "event": "vehicle_door_fr"
+    },
+    {
+      "id": "vehicle_door_rl",
+      "label": "Vehicle · Door Open / Close RL",
+      "mode": "once",
+      "event": "vehicle_door_rl"
+    },
+    {
+      "id": "vehicle_door_rr",
+      "label": "Vehicle · Door Open / Close RR",
+      "mode": "once",
+      "event": "vehicle_door_rr"
     }
   ],
   "animationSlotSchema": "roundbox.animation-catalog/1",

@@ -1,0 +1,2 @@
+# v0.4.84 — minimap zoom slider
+Replace +/- buttons with compact bottom overlay slider and meter label, remove North indicator only (orientation logic unchanged). Slider uses bounded map span 12–400m, updates mouse-wheel zoom, retains zoom across orientation changes. HUD preview reflects default span. 33 canvas-stub fixture assertions and syntax checks passed. Browser appearance/touch not tested. Direct merge requested.

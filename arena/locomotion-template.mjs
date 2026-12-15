@@ -4,7 +4,7 @@ import {playbackRule} from './animation-playback.mjs?v=0.3.45';
 export const LOCOMOTION_TEMPLATE=Object.freeze({id:'roundbox-humanoid-v1',slots:Object.freeze(['idle','walk','run','move']),states:Object.freeze(['idle','walk','run','jump','fall','land','prone_idle','dash_loop','fly_idle','fly_move','hit','hit_reaction','charge','throw','pickup','interact','death'])});
 const limit=(x,a,b)=>Math.min(b,Math.max(a,x));
 export const locomotionState=s=>['idle','walk','run','move'].includes(s);
-export function locomotionSpeed(input,c,multiplier=1){const m=Math.min(1,Math.hypot(Number(input?.x)||0,Number(input?.z)||0));return Math.max(0,m*(input?.walk?c.walkSpeed:c.moveSpeed)*multiplier)}
+export function locomotionSpeed(input,c,multiplier=1){const m=Math.min(1,Math.hypot(Number(input?.x)||0,Number(input?.z)||0));return Math.max(0,m*(input?.sprint?(c.sprintSpeed||c.moveSpeed):input?.walk?c.walkSpeed:c.moveSpeed)*multiplier)}
 export function speedWeights(speed,walkSpeed,runSpeed,available={idle:true,walk:true,run:true}){
  const max=Math.max(.001,runSpeed),walk=limit(walkSpeed,0,max),s=limit(Number(speed)||0,0,max),points=[];
  if(available.idle)points.push({slot:'idle',at:0});if(available.walk)points.push({slot:'walk',at:walk});if(available.run&&(!available.walk||max-walk>.00001))points.push({slot:'run',at:max});

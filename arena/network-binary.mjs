@@ -8,7 +8,8 @@ const schema=[
 ];
 const groups=['m','i','s','p'], known=new Set(schema.flat()), alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const MAX=1048576;
-export const payloadBytes=value=>utf8(JSON.stringify(value)).length;
+const byteEncoder=typeof TextEncoder==='function'?new TextEncoder():null;
+export const payloadBytes=value=>{const s=JSON.stringify(value);return byteEncoder?byteEncoder.encode(s).length:utf8(s).length};
 function utf8(s){const a=[];for(const c of s){const n=c.codePointAt(0);if(n<128)a.push(n);else if(n<2048)a.push(192|(n>>6),128|(n&63));else if(n<65536)a.push(224|(n>>12),128|((n>>6)&63),128|(n&63));else a.push(240|(n>>18),128|((n>>12)&63),128|((n>>6)&63),128|(n&63))}return a}
 function str(a){let s='';for(let i=0;i<a.length;){const b=a[i++];if(b<128)s+=String.fromCharCode(b);else {const count=b<224?1:b<240?2:3;let n=b&((1<<(6-count))-1);if(i+count>a.length)throw Error('RB1 truncated text');for(let j=0;j<count;j++){const c=a[i++];if((c&192)!==128)throw Error('RB1 bad text');n=n*64+(c&63)}s+=String.fromCodePoint(n)}}return s}
 function b64(a){let s='',n=0,k=0;for(const b of a){n=(n<<8)|b;k+=8;while(k>=6){k-=6;s+=alphabet[(n>>k)&63]}}if(k)s+=alphabet[(n<<(6-k))&63];return s}

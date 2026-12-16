@@ -133,13 +133,13 @@ function cacheGet(key){const e=captureCache.get(key);if(!e)return null;if(Date.n
 function cachePut(key,data){const bytes=new TextEncoder().encode(JSON.stringify(data)).length;if(bytes>CACHE_LIMIT)return;const old=captureCache.get(key);if(old)captureCacheBytes-=old.bytes;captureCache.delete(key);captureCache.set(key,{data,bytes,at:Date.now()});captureCacheBytes+=bytes;while(captureCacheBytes>CACHE_LIMIT||captureCache.size>128){const k=captureCache.keys().next().value;captureCacheBytes-=captureCache.get(k).bytes;captureCache.delete(k)}}
 export function osmCaptureChunks(lat,lon,size,chunkSize=2500){const [s,w,n,e]=bounds(lat,lon,size),edge=clamp(Number(chunkSize)||2500,1000,5000),count=Math.ceil(size/edge),out=[];for(let y=0;y<count;y++)for(let x=0;x<count;x++)out.push({box:[s+(n-s)*y/count,w+(e-w)*x/count,s+(n-s)*(y+1)/count,w+(e-w)*(x+1)/count],size:size/count,depth:0});return out}
 const splitChunk=c=>{const [s,w,n,e]=c.box,a=(s+n)/2,b=(w+e)/2;return [[s,w,a,b],[s,b,a,e],[a,w,n,b],[a,b,n,e]].map(box=>({box,size:c.size/2,depth:c.depth+1}))};
-export function osmChunkQuery(box,timeout=60){return '[out:json][timeout:'+Math.round(clamp(timeout,30,120))+'];(way["highway"]('+box.join(',')+');way["building"]('+box.join(',')+'););out geom;'}
+export function osmChunkQuery(box,timeout=60){return '[out:json][timeout:'+Math.round(clamp(timeout,30,120))+'];(way["highway"]('+box.join(',')+'););out geom;'}
 const chunkPause=(ms,signal)=>new Promise((resolve,reject)=>{if(signal?.aborted){reject(abortError());return}const done=()=>{signal?.removeEventListener('abort',cancel);resolve()},timer=setTimeout(done,ms),cancel=()=>{clearTimeout(timer);signal?.removeEventListener('abort',cancel);reject(abortError())};signal?.addEventListener('abort',cancel,{once:true})});
 export async function captureOSMChunks(lat,lon,size,{signal,onProgress=()=>{},chunkSize=2500,timeout=60,provider='auto',maxElements=60000,request=globalThis.fetch,fetchChunk=fetchOSMWays,pause=chunkPause,cooldowns=captureCooldowns}={}){
  const queue=osmCaptureChunks(lat,lon,size,chunkSize),ways=new Map(),allowed=osmProviders(lat,lon);if(allowed.includes(provider)){allowed.splice(allowed.indexOf(provider),1);allowed.unshift(provider)}else if(provider!=='auto')throw Error('Selected OSM provider is not available for this region; select Auto.')
  let preferred=allowed[0],done=0,total=queue.length,network=0,cached=0;
  timeout=Math.round(clamp(Number(timeout)||60,30,120));
- while(queue.length){if(signal?.aborted)throw abortError();const c=queue.shift(),key='osm-v1:'+c.box.join(','),saved=cacheGet(key);if(!saved&&captureSplits.has(key)){if(Date.now()-captureSplits.get(key)<=CACHE_TTL&&total+3<=128){queue.unshift(...splitChunk(c));total+=3;continue}captureSplits.delete(key)}let data=saved;
+ while(queue.length){if(signal?.aborted)throw abortError();const c=queue.shift(),key='osm-roads-v2:'+c.box.join(','),saved=cacheGet(key);if(!saved&&captureSplits.has(key)){if(Date.now()-captureSplits.get(key)<=CACHE_TTL&&total+3<=128){queue.unshift(...splitChunk(c));total+=3;continue}captureSplits.delete(key)}let data=saved;
   onProgress('OSM chunk '+(done+1)+'/'+total+' · '+Math.round(c.size)+' m'+(saved?' · cache':''));
   if(saved)cached++;
   else{
@@ -169,5 +169,5 @@ export async function captureGIS(lat,lon,size,signal,onProgress=()=>{},{stream=f
  async function elevation(lat,lon){const [X,Y]=mercator(lat,lon,zoom).map(v=>v-.5),x=Math.floor(X),y=Math.floor(Y),u=X-x,v=Y-y;const [a,b,c,d]=await Promise.all([pixel(x,y),pixel(x+1,y),pixel(x,y+1),pixel(x+1,y+1)]);return a*(1-u)*(1-v)+b*u*(1-v)+c*(1-u)*v+d*u*v}
  const absolute=[];for(let start=0;start<n*n;start+=256){if(signal?.aborted)throw abortError();const batch=await Promise.all(Array.from({length:Math.min(256,n*n-start)},(_,k)=>{const i=start+k;return elevation(...worldPoint((i%n/(n-1)-.5)*size,(Math.floor(i/n)/(n-1)-.5)*size,lat,lon))}));for(const v of batch)absolute.push(v);if(start%8192===0)onProgress('Elevation samples '+absolute.length+'/'+n*n)}
  const base=Math.floor(absolute.reduce((m,v)=>Math.min(m,v),Infinity)*10)/10,g={version:1,lat,lon,size,n,base,heights:absolute.map(v=>Math.max(0,Math.round((v-base)*10))),buildings:[]};
- const result=convertOSM(osm.elements,g);g.buildings=result.buildings;return {gis:stream?g:normalizeGIS(g,size),roads:result.roads,warnings:result.warnings}
+ const result=convertOSM(osm.elements.filter(e=>e.tags?.highway),g);g.buildings=[];return {gis:stream?g:normalizeGIS(g,size),roads:result.roads,warnings:result.warnings}
 }

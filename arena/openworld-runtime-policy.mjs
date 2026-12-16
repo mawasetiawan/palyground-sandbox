@@ -4,9 +4,9 @@ export const largeGIS=layout=>(layout?.gisRef?.size??layout?.gis?.size??0)>=1000
 export const distanceXZ=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.z-b.z):Infinity;
 export function humanObservers(players){return Object.values(players||{}).filter(p=>!p.aiSource&&p.actorType!=='npc'&&p.actorType!=='enemy')}
 export function observerDistance(p,observers){let d=Infinity;for(const q of observers)d=Math.min(d,distanceXZ(p,q));return d}
-export function shouldSleepAI(p,observers,wasSleeping,now,vehicle=null){
+export function shouldSleepAI(p,observers,wasSleeping,now,vehicle=null,lod=null){
  if(!p.aiSource||!observers.length)return false;
- if(Math.min(observerDistance(p,observers),vehicle?observerDistance(vehicle,observers):Infinity)<=(wasSleeping?HOST_WAKE_RADIUS:HOST_SLEEP_RADIUS))return false;
+ if(Math.min(observerDistance(p,observers),vehicle?observerDistance(vehicle,observers):Infinity)<=(wasSleeping?(lod?.wake??HOST_WAKE_RADIUS):(lod?.sleep??HOST_SLEEP_RADIUS)))return false;
  if(p.possession&&p.possession.phase!=='active')return false;
  if(p.hp>0&&!p.possession&&(p.grounded!==true||p.flying||Math.abs(p.vy||0)>.05||p.dashUntil>now))return false;
  if(p.hp>0&&['hit','hit_reaction','interact','charge','pickup'].includes(p.action)&&p.actionUntil>now)return false;

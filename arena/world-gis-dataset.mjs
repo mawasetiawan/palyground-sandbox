@@ -1,7 +1,7 @@
 import {normalizeZones} from './gis-zone-hud.mjs?v=0.4.78-r3';
 import {preparedGISRoads} from './gis-traffic-attributes.mjs?v=0.4.62';
 import {detectJunctions,junctionRadius,junctionExtent} from './road-junctions.mjs?v=0.4.21';
-import {gisSettings,smoothGISRoad,gisRoadProfile,gradedTerrain} from './gis-surface-policy.mjs?v=0.4.20';
+import {gisSettings,smoothGISRoad,smoothGISRoute,gisRoadProfile,gradedTerrain} from './gis-surface-policy.mjs?v=0.4.20';
 import {bounds,clipPath,polygonTriangles,heightAt,GIS_MAX_SIZE} from './world-gis.mjs?v=0.4.17';
 export const GIS_MAX_BYTES=16*1024*1024;
 export const GIS_MAX_ROADS=24000;
@@ -28,7 +28,7 @@ export function chunkPlan(dataset,options,overrides={},seamless=false){
  const raw=dataset.gis,prepared=options?preparedGISRoads(dataset,options):null,g=prepared?.g||raw,n=g.n-1,div=Math.max(g.size>500?4:g.size>250?2:1,seamless?Math.ceil(n/128):1,g.size>1000?Math.min(n/4,2**Math.ceil(Math.log2(g.size/400))):1),cells=n/div,size=g.size/div,h=g.size/2,out=[];
  for(let z=0;z<div;z++)for(let x=0;x<div;x++)out.push({id:x+'_'+z,x:x*cells,z:z*cells,cells,minX:-h+x*size,minZ:-h+z*size,maxX:-h+(x+1)*size,maxZ:-h+(z+1)*size,roads:[],buildings:[]});
  const coord=v=>Math.max(0,Math.min(div-1,Math.floor((v+h)/size)));
- const settings=options?gisSettings(options):null,nodes=prepared?.nodes||[];out.junctions=nodes;const fixed=new Set(nodes.map(n=>Math.round(n.position[0]*10)+','+Math.round(n.position[2]*10)));for(const raw of dataset.roads){const r=settings?{...raw,road:gisRoadProfile(raw.road,settings),points:smoothGISRoad(raw.points,dataset.gis,settings,fixed)}:raw;
+ const settings=options?gisSettings(options):null,nodes=prepared?.nodes||[];out.junctions=nodes;const fixed=new Set(nodes.map(n=>Math.round(n.position[0]*10)+','+Math.round(n.position[2]*10)));for(const raw of dataset.roads){const r=settings?{...raw,road:gisRoadProfile(raw.road,settings),points:smoothGISRoute(raw,dataset.gis,settings,fixed)}:raw;
  const padding=seamless?15+2*Math.max(1.5,...Object.values(overrides||{})):0,x0=coord(Math.min(...r.points.map(p=>p[0]))-padding),x1=coord(Math.max(...r.points.map(p=>p[0]))+padding),z0=coord(Math.min(...r.points.map(p=>p[2]))-padding),z1=coord(Math.max(...r.points.map(p=>p[2]))+padding);
  for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){const c=out[z*div+x],cx=(c.minX+c.maxX)/2,cz=(c.minZ+c.maxZ)/2;
  const lines=clipPath(r.points.map(p=>[p[0]-cx,p[2]-cz]),size/2+padding);let part=0,fromSeg=0;

@@ -1,3 +1,4 @@
+import {privateInterval} from './network-fast-wire.mjs';
 import {readAdminFlag,ADMIN_PATH} from './editor-access-policy.mjs';
 import {createWorldBudget,createInputGate,createTrafficMeter,WORLD_INTERVAL_MS} from './network-economy-policy.mjs';
 import {parseTeamChoice} from './team-policy.mjs?v=0.4.89';
@@ -115,7 +116,7 @@ export async function connectNetwork(callbacks={},options={}){
     advanceWorld(world,hostInputs?{...inputs,[uid]:hostInputs}:inputs,roundCfg||cfg,dt,stamp);world.hostHidden=typeof document!=='undefined'&&document.hidden;world.hostClock=source;
     emit('world',world);
     if(stamp-lastHostPresence>=3000){lastHostPresence=stamp;publishPresence().catch(fail)}if(stamp-lastRenew>=6000){lastRenew=stamp;renew().catch(fail)}
-    if(world.phase==='finished'){finish();return}if(t-lastPublish>=100){lastPublish=t;sendWorld(id)}
+    if(world.phase==='finished'){finish();return}if(t-lastPublish>=(independent?privateInterval(transport.name):100)){lastPublish=t;sendWorld(id)}
    });
    const wake=()=>{ticker?.wake('visibility');if(world&&room===id){world.hostHidden=document.hidden;sendWorld(id)}};document.addEventListener('visibilitychange',wake);window.addEventListener('focus',wake);roomStop.push(()=>{document.removeEventListener('visibilitychange',wake);window.removeEventListener('focus',wake)});
   }
@@ -124,17 +125,17 @@ export async function connectNetwork(callbacks={},options={}){
  // One acknowledged baseline at a time: no speculative delta baseline or stale phase writes.
  function sendWorld(id){
   if(!world||startBusy||room!==id||disposed)return;const peers=Object.keys(meta?.members||{}).filter(k=>k!==uid).length;if(!peers){stats.fallback='solo';return}
-  const generation=worldGeneration,stamp=now(),mono=performance.now(),logical=wireSnapshot(world),next=encodeWorld(logical);lan?.sendWorld(next);
+  const generation=worldGeneration,stamp=now(),mono=performance.now();if(independent&&(worldWrite||!online||mono-lastCloudAttempt<privateInterval(transport.name)))return;const logical=wireSnapshot(world),next=encodeWorld(logical);lan?.sendWorld(next);
   // Every direct peer has ACKed a usable snapshot. No recurring cloud gameplay mirror.
   if(lan?.allDirect()){stats.fallback='direct';return}
-  if(worldWrite||!online||mono-lastCloudAttempt<(independent?100:WORLD_INTERVAL_MS))return;
+  if(worldWrite||!online||mono-lastCloudAttempt<(independent?privateInterval(transport.name):WORLD_INTERVAL_MS))return;
   lastCloudAttempt=mono;
   // Static layout and rules travel once at initial/phase transitions. No periodic full upload.
   const phaseChange=!lastWire||lastWire.epoch!==next.epoch||lastWire.phase!==next.phase;
   const patch=worldFailed&&!phaseChange?Object.fromEntries([...new Set([...Object.keys(lastWire||{}),...Object.keys(next)])].filter(k=>k!=='layout'&&k!=='mapRules').map(k=>[k,next[k]??null])):phaseChange?next:worldDelta(next,lastWire);
   if(!Object.keys(patch).length)return;const size=payloadBytes(patch),decision=independent?'send':budget.permit({now:mono,peers,allDirect:false,bytes:size});stats.fallback=independent?transport.name:decision==='send'?'limited':decision;
   if(decision!=='send'){stats.skippedWorldUpdates++;if(decision==='budget'&&mono-lastBudgetNotice>=15000){lastBudgetNotice=mono;emit('error','Firebase fallback bandwidth limit · use direct P2P/LAN or Solo Offline for this map.')}return}
-  const loc=R('matches/'+id+'/world'),legacy=phaseChange||!lastLogical?payloadBytes(logical):payloadBytes(worldDelta(logical,lastLogical));
+  const loc=R('matches/'+id+'/world'),legacy=independent?0:phaseChange||!lastLogical?payloadBytes(logical):payloadBytes(worldDelta(logical,lastLogical));
   if(!independent)stats.estimatedFanoutBytes+=(size+256)*peers;traffic('cloudTxBps',size);
   const task=(phaseChange?set(loc,patch):update(loc,patch)).then(()=>{if(generation===worldGeneration){lastWire=next;lastLogical=logical;stats.lastCloudAt=stamp;worldFailed=false;stats.updates++;stats.legacyBytes+=legacy;stats.wireBytes+=size;stats.lastLegacyBytes=legacy;stats.lastWireBytes=size;emit('networkStats',{...stats})}}).catch(e=>{if(generation===worldGeneration){worldFailed=true;fail(e)}}).finally(()=>{if(generation===worldGeneration&&worldWrite===task)worldWrite=null});worldWrite=task
  }

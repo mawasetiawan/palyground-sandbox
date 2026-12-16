@@ -13,8 +13,25 @@ export function validRing(p,q){if(!q.every(v=>v.every(Number.isFinite))||area(q)
 export function platform(p,free,limit=2.84){for(const w of [limit,2.84,2.4,2,1.6,1.2,.9,.65,.45,.3,.2,.1].filter((x,i,a)=>x<=limit&&a.indexOf(x)===i)){const outer=offset(p,w);if(validRing(p,outer)&&free(outer))return {outer,width:w,status:w===limit?'full':'narrow'}}return {outer:p.map(v=>v.slice()),width:0,status:'conflict'}}
 export function apron(p,outer,w,free){if(!w)return outer;for(const extra of [3,2,1,.5]){const a=offset(p,w+extra);if(validRing(outer,a)&&free(a))return a}return outer}
 // Fill runtime grid inside the entire pad; preserve vertices of triangles touching roads/other lots.
-export function grade(raw,rows,roadClear,otherClear){const n=raw.n,step=raw.size/(n-1),h=raw.size/2,guard=step*Math.SQRT2+.04,blend=Math.min(3,Math.max(step,.75));let H=null;
- for(const r of rows){const b=pad(bounds(r.maskOuter||r.platform),blend),lo=v=>clamp(Math.ceil((v+h)/step),0,n-1),hi=v=>clamp(Math.floor((v+h)/step),0,n-1);let cells=0;for(let z=lo(b[1]);z<=hi(b[3]);z++)for(let x=lo(b[0]);x<=hi(b[2]);x++){const q=[x*step-h,z*step-h],d=Math.min(polygonDistance(r.platform,q),...(r.patches||[]).map(p=>polygonDistance(p,q)));if(d>blend||!roadClear(q,guard)||!otherClear(r,q,guard))continue;const k=z*n+x,u=clamp(1-d/blend,0,1),v=raw.heights[k]+(Math.max(raw.heights[k],r.base*10)-raw.heights[k])*u*u*(3-2*u);if(v<=raw.heights[k]+EPS)continue;if(!H)H=Float64Array.from(raw.heights);H[k]=Math.max(H[k],v);cells++}r.mode=cells?'grid+platform':'local-platform'}return H||raw.heights}
+export function grade(raw,rows,roadClear,otherClear){const n=raw.n,step=raw.size/(n-1),h=raw.size/2,guard=step*Math.SQRT2+.04,changes=new Map(),sorted=rows.slice().sort((a,b)=>a.id.localeCompare(b.id));
+ for(const r of sorted){const blend=Number.isFinite(r.brushBlend)?clamp(r.brushBlend,0,50):Math.min(3,Math.max(step,.75)),reach=guard+blend,b=pad(bounds(r.maskOuter||r.platform),reach),lo=v=>clamp(Math.ceil((v+h)/step),0,n-1),hi=v=>clamp(Math.floor((v+h)/step),0,n-1);
+  let cells=0;
+  for(let z=lo(b[1]);z<=hi(b[3]);z++)for(let x=lo(b[0]);x<=hi(b[2]);x++){
+   const q=[x*step-h,z*step-h],d=Math.min(polygonDistance(r.platform,q),...(r.patches||[]).map(p=>polygonDistance(p,q)));
+   if(d>reach||!roadClear(q,guard)||!otherClear(r,q,d<=EPS?.035:Math.min(guard,d+.035)))continue;
+   // Every vertex of a triangle crossing the platform is eligible for a flat target,
+   // unless that vertex is also needed by a protected road or another lot.
+   const u=d<=guard?1:blend>0?clamp(1-(d-guard)/blend,0,1):0,w=u*u*(3-2*u),k=z*n+x,priority=d<=EPS?2:d<=guard?1:0;
+   if(w<=EPS)continue;const prev=changes.get(k);if(prev&&(prev.priority>priority||prev.priority===priority&&prev.d<=d+EPS))continue;
+   changes.set(k,{r,priority,d,w});cells++
+  }
+  r.mode=cells?'local-cut-fill':'local-platform'
+ }
+ if(!changes.size)return raw.heights;const H=Float64Array.from(raw.heights);
+ for(const [k,{r,w}] of changes){const target=Math.max(0,r.base)*10;H[k]=raw.heights[k]+(target-raw.heights[k])*w}
+ return H
+}
+
 
 function ccw(p){return area(p)<0?p.slice().reverse():p.slice()}
 function cleanPoly(p){const out=[];for(const a of p)if(!out.length||Math.hypot(a[0]-out.at(-1)[0],a[1]-out.at(-1)[1])>1e-6)out.push(a);if(out.length>1&&Math.hypot(out[0][0]-out.at(-1)[0],out[0][1]-out.at(-1)[1])<1e-6)out.pop();return out.length>=3&&Math.abs(area(out))>1e-6?ccw(out):[]}

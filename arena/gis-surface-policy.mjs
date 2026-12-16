@@ -61,7 +61,7 @@ export function gradedTerrain(raw,roads,settings){
   for(let i=1;i<row.points.length;i++){const a=row.points[i-1],b=row.points[i],dx=b[0]-a[0],dz=b[2]-a[2],len2=dx*dx+dz*dz;if(len2<1e-8)continue;
    const loX=Math.max(0,Math.floor((Math.min(a[0],b[0])-reach+h)/step)),hiX=Math.min(n-1,Math.ceil((Math.max(a[0],b[0])+reach+h)/step)),loZ=Math.max(0,Math.floor((Math.min(a[2],b[2])-reach+h)/step)),hiZ=Math.min(n-1,Math.ceil((Math.max(a[2],b[2])+reach+h)/step));
    for(let iz=loZ;iz<=hiZ;iz++)for(let ix=loX;ix<=hiX;ix++){const x=ix*step-h,z=iz*step-h,t=clamp(((x-a[0])*dx+(z-a[2])*dz)/len2,0,1),dist=Math.hypot(x-a[0]-dx*t,z-a[2]-dz*t);if(dist>reach)continue;
-    const k=iz*n+ix,u=clamp((reach-dist)/shoulder,0,1),w=u*u*(3-2*u),p=(dist<=core?8:0)+row.road.layerPriority+trunk(row.id,x,z)+(raw.brushFlattened&&!row.road.brushLayer&&dist<=core?8:0);
+    const k=iz*n+ix,u=clamp((reach-dist)/shoulder,0,1),w=u*u*(3-2*u),p=(dist<=core?8:0)+row.road.layerPriority+trunk(row.id,x,z)+(raw.brushLocalPads&&!row.road.brushLayer&&dist<=core?8:0);
     // Core always wins over a shoulder. Within the same road use closest segment.
     const score=dist/Math.max(.5,half);if(p<rank[k]||p===rank[k]&&(score>best[k]+1e-8||Math.abs(score-best[k])<=1e-8&&row.id>=ids[k]))continue;
     rank[k]=p;best[k]=score;target[k]=(a[1]+(b[1]-a[1])*t)*10;weight[k]=w;ids[k]=row.id;
@@ -121,4 +121,4 @@ export function meshTerrainSupport(g,x,z,shape){
 }
 export function snapNormalPosition(g,row,shape,clearance=.02){const [x,,z]=row.position,exact=meshTerrainSupport(g,x,z,shape);if(exact===null)return snapGISPosition(g,row,shape,false,clearance);const y=Math.ceil((exact+clearance)*100)/100;return [x,checkedSnapY(y,row.type,row.name),z]}
 
-export function smoothGISRoute(row,g,settings,fixed=new Set()){const out=smoothGISRoad(row.points,g,settings,fixed);if(!row.road?.brushLayer||out.length<2)return out;const y0=row.points[0][1],target=row.points.at(-1)[1],distance=Math.max(1,out.slice(1).reduce((d,p,i)=>d+Math.hypot(p[0]-out[i][0],p[2]-out[i][2]),0));let s=0;return out.map((p,i)=>{if(i)s+=Math.hypot(p[0]-out[i-1][0],p[2]-out[i-1][2]);const t=Math.min(1,s/(distance*.75)),u=t*t*(3-2*t);return [p[0],y0+(target-y0)*u,p[2]]})}
+export function smoothGISRoute(row,g,settings,fixed=new Set()){return smoothGISRoad(row.points,g,settings,fixed)}

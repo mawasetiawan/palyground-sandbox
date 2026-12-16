@@ -1249,3 +1249,6 @@ dialog.rb3-team-dialog{box-sizing:border-box;width:min(390px,calc(100vw - 24px))
 
 /* Team selection sits above ordinary game widgets, below loading and editor dialogs. */
 #rb3>.rb3-team-hud,#rb3>.rb3-team-reopen{z-index:55;pointer-events:auto}#rb3>.rb3-team-hud[hidden],#rb3>.rb3-team-reopen[hidden]{display:none!important}
+
+/* v0.5.3 connection chooser */
+.rb3-social-center .rb3-social-extra{width:min(100%,420px);margin:8px auto 0;text-align:center}.rb3-social-center #rb3-connect{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px 0}.rb3-social-center #rb3-connect .rb3-button{font-size:12px;min-height:34px;padding:6px 8px;white-space:normal}.rb3-social-center #rb3-connect button:disabled{opacity:.38;cursor:not-allowed;filter:saturate(.25)}.rb3-social-center #rb3-connect small{grid-column:1/-1;font-size:11px;line-height:1.3}

@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {waitInitialWorld,hasInitialWorld,withDeadline} from '../network-join-bootstrap.mjs';
+const uid='guest',old={mapId:'lobby',tick:1,players:{host:{}}},valid={mapId:'lobby',tick:2,players:{host:{},guest:{x:0}}};
+assert.equal(hasInitialWorld(old,uid),false);assert.equal(hasInitialWorld(valid,uid),true);
+let t=0,current=old,reads=0;
+const opts={uid,current:()=>current,read:async()=>{reads++;return reads===1?old:valid},accept:v=>{current=v},clock:()=>t,sleep:async ms=>{t+=ms},timeout:2000};
+assert.equal(await waitInitialWorld(opts),valid);assert.equal(reads,2);
+assert.equal(await waitInitialWorld(opts),valid);assert.equal(reads,2);
+current=old;t=0;await assert.rejects(waitInitialWorld({...opts,read:async()=>old,timeout:700}),/spawn/);
+t=0;current=old;await assert.rejects(waitInitialWorld({...opts,read:async()=>{throw Error('RPC disconnected')},timeout:700}),/RPC disconnected/);
+await assert.rejects(waitInitialWorld({...opts,active:()=>false}),/dibatalkan/);
+assert.equal(await withDeadline(Promise.resolve(7),100,'timeout'),7);
+await assert.rejects(withDeadline(new Promise(()=>{}),5,'asset timeout'),/asset timeout/);
+console.log('Join bootstrap: 8 checks passed');

@@ -1,5 +1,5 @@
-import {createIndependentLanTransport} from './network-independent-lan.mjs';
-import {createPeerState} from './network-peer-state.mjs';
+import {createIndependentLanTransport} from './network-independent-lan.mjs?v=0.5.4';
+import {createPeerState} from './network-peer-state.mjs?v=0.5.4';
 const LIB='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/+esm';
 const config={iceServers:[{urls:'stun:stun.l.google.com:19302'}],iceTransportPolicy:'all'};
 const wait=(emitter,event,ms=10000)=>new Promise((resolve,reject)=>{const done=(err,value)=>{clearTimeout(timer);emitter.off(event,ok);emitter.off('error',fail);err?reject(err):resolve(value)},ok=v=>done(null,v),fail=e=>done(e),timer=setTimeout(()=>done(Error('P2P connection timeout')),ms);emitter.on(event,ok);emitter.on('error',fail)});

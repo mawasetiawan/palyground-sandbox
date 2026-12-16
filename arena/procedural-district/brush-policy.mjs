@@ -22,7 +22,15 @@ function roadWidth(r,s){if(r.source==='authored-brush-guard'||r.road?.brushLayer
 function roadGrid(roads,settings){const grid=new Grid(),segments=[];for(const r of roads){if(r.road?.enabled===false)continue;for(let i=1;i<(r.points||[]).length;i++){const a=[r.points[i-1][0],r.points[i-1][2]],b=[r.points[i][0],r.points[i][2]],L=len(sub(b,a));if(L<.01)continue;const s={r,a,b,L,w:roadWidth(r,settings),i};grid.add(pad(bounds([a,b]),s.w/2),s);segments.push(s)}}return {grid,segments}}
 function maskFor(layers){const m=new Map();for(const l of layers)for(const k of l.cells)m.set(k,l);return m}
 const radiusPoly=(a,b,w)=>{const u=unit(sub(b,a)),v=mul([-u[1],u[0]],w/2);return [sub(a,v),sub(b,v),add(b,v),add(a,v)]};
-function maskContains(poly,l,mask){const b=bounds(poly);for(let z=Math.floor(b[1]/C);z<=Math.floor(b[3]/C);z++)for(let x=Math.floor(b[0]/C);x<=Math.floor(b[2]/C);x++){const q=[[x*C,z*C],[(x+1)*C,z*C],[(x+1)*C,(z+1)*C],[x*C,(z+1)*C]];if(mask.get(key(x,z))!==l&&conflict(poly,q,0))return false}return true}
+const polygonBoxCache=new WeakMap();
+function cachedBounds(p){let b=polygonBoxCache.get(p);if(!b){b=bounds(p);polygonBoxCache.set(p,b)}return b}
+function pointInside(p,q){let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>q[1])!==(b[1]>q[1])&&q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes}return yes}
+function pointSeg2(p,a,b){const x=b[0]-a[0],z=b[1]-a[1],t=clamp(((p[0]-a[0])*x+(p[1]-a[1])*z)/(x*x+z*z||1),0,1),X=p[0]-a[0]-x*t,Z=p[1]-a[1]-z*t;return X*X+Z*Z}
+const orient=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+function fastConflict(a,b,gap=0){const e=Math.max(gap,1e-6),s=e*e;if(!over(pad(cachedBounds(a),e),cachedBounds(b)))return false;if(pointInside(a,b[0])||pointInside(b,a[0]))return true;
+ for(let i=0;i<a.length;i++){const p=a[i],q=a[(i+1)%a.length],lx=Math.min(p[0],q[0])-e,hx=Math.max(p[0],q[0])+e,lz=Math.min(p[1],q[1])-e,hz=Math.max(p[1],q[1])+e;for(let j=0;j<b.length;j++){const r=b[j],t=b[(j+1)%b.length];if(Math.max(r[0],t[0])<lx||Math.min(r[0],t[0])>hx||Math.max(r[1],t[1])<lz||Math.min(r[1],t[1])>hz)continue;const x=orient(p,q,r),y=orient(p,q,t),u=orient(r,t,p),v=orient(r,t,q);if(x*y<0&&u*v<0||pointSeg2(p,r,t)<=s||pointSeg2(q,r,t)<=s||pointSeg2(r,p,q)<=s||pointSeg2(t,p,q)<=s)return true}}return false
+}
+function maskContains(poly,l,mask){if(poly.some(p=>mask.get(cell(...p))!==l))return false;const b=bounds(poly);for(let z=Math.floor(b[1]/C);z<=Math.floor(b[3]/C);z++)for(let x=Math.floor(b[0]/C);x<=Math.floor(b[2]/C);x++){const q=[[x*C,z*C],[(x+1)*C,z*C],[(x+1)*C,(z+1)*C],[x*C,(z+1)*C]];if(mask.get(key(x,z))!==l&&fastConflict(poly,q,0))return false}return true}
 // Orthogonal, simple, counterclockwise silhouettes; no internal seams or overlapping masses.
 export const FOOTPRINT_KINDS=['rectangle','bevel','l','t','u','z','cross'];
 const signedArea=p=>p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1],0)/2;
@@ -54,7 +62,7 @@ export function generateBrush(dataset,settings,layout,{preview=false}={}){const 
  // A compact road reservation includes curve/junction allowance. Mask is only a boundary, not a visible grid.
  const roadReserve=new Grid();
  for(const r of segments){const margin=Math.max(.10,Number(r.r.road?.brushJunction)||0)*.25+.12,p=radiusPoly(r.a,r.b,r.w+2*margin);roadReserve.add(pad(bounds(p),.05),p)}
- const polygonFree=(p,tree,gap=0)=>{const b=pad(bounds(p),gap+.04);return !tree.query(b).some(q=>over(pad(bounds(q),gap+.04),b)&&conflict(p,q,gap+.035))};
+ const polygonFree=(p,tree,gap=0)=>{const b=pad(cachedBounds(p),gap+.04);return !tree.query(b).some(q=>fastConflict(p,q,gap+.035))};
  const usedByLayer={};let attempts=0;
  for(const l of layers){if(settings.areas===false||l.density<=0)continue;
   const layerCells=l.cells.filter(k=>mask.get(k)===l),candidates=[];
@@ -74,13 +82,14 @@ export function generateBrush(dataset,settings,layout,{preview=false}={}){const 
    if(ids.has(c.id)||l.excluded.includes(c.id)||count>=600||lots.length>=1600||tries>=maxAttempts||attempts>=100000)return false;
    const {p,seed,id}=c,edit=l.overrides[id],center=[p[0]+(edit?.x||0),p[1]+(edit?.z||0)],scale=edit?.scale||1;
    if(mask.get(cell(...center))!==l)return false;
+   const centerBox=[center[0],center[1],center[0],center[1]];if(!edit&&(obstacles.query(centerBox).some(q=>polygonDistance(q,center)<.05)||roadReserve.query(pad(centerBox,l.setback+1)).some(q=>polygonDistance(q,center)<l.setback)))return false;
    const near=grid.query(pad([center[0],center[1],center[0],center[1]],70)).map(s=>({s,d:dist(center,s.a,s.b)})).sort((a,b)=>a.d-b.d||a.s.r.id.localeCompare(b.s.r.id));
    const nearest=near[0]?.s,baseU=nearest?unit(sub(nearest.b,nearest.a)):[1,0];
    const wallGap=l.gap/2,min=l.minSize,max=l.maxSize,randomW=min+(max-min)*rnd(seed+'w'),randomD=min+(max-min)*rnd(seed+'d');
    const kind=l.shape==='mixed'?FOOTPRINT_KINDS[Math.floor(rnd(seed+'shape')*FOOTPRINT_KINDS.length)]:l.shape;
    const kinds=l.shape==='mixed'?[kind,...['l','t','u','z','cross','bevel','rectangle'].filter(k=>k!==kind).sort((a,b)=>rnd(seed+a)-rnd(seed+b))]:[kind];
    // Avoid quadratic attempts over already full sites. A concave mass may have a free notch, so use a small disk only.
-   if(obstacles.query([center[0],center[1],center[0],center[1]]).some(q=>polygonDistance(q,center)<.05)&&!edit)return false;
+   
    const sizes=infill?[[Math.max(min,randomW*.70),Math.max(min,randomD*.70)],[min,Math.max(min,randomD*.8)],[min,min]]:[[randomW,randomD],[Math.max(min,randomW*.8),Math.max(min,randomD*.8)]];
    const angles=edit?[edit.rotation||0]:infill?[0,90,15,-15]:[0,90];
    for(const [w0,d0] of sizes){for(const angle of angles){const theta=angle*Math.PI/180,u=[baseU[0]*Math.cos(theta)-baseU[1]*Math.sin(theta),baseU[0]*Math.sin(theta)+baseU[1]*Math.cos(theta)];
@@ -91,10 +100,14 @@ export function generateBrush(dataset,settings,layout,{preview=false}={}){const 
      if(!shape.every(q=>q.every(x=>Math.abs(x)<h-1)))continue;
      // The requested building gap is minimum wall-to-wall distance; a sidewalk need not add the gap twice.
      const widths=l.fitSidewalk?[l.sidewalk,Math.min(l.sidewalk,1.6),Math.min(l.sidewalk,.9),Math.min(l.sidewalk,.45),Math.min(l.sidewalk,.15)]:[l.sidewalk];
+     const smallest=Math.min(...widths),smallReserve=offset(shape,Math.max(smallest,wallGap)+.025),smallOuter=offset(shape,smallest);
+     // If minimum legal buffer cannot fit, no wider sidewalk can fit.
+     if(!maskContains(smallReserve,l,mask)||!polygonFree(smallReserve,obstacles)||!polygonFree(smallOuter,roadReserve,l.setback)||!validRing(shape,smallReserve))continue;
+     const reserveCache=new Map([[Math.max(smallest,wallGap),smallReserve]]);
      for(const sidewalk of [...new Set(widths)]){
-      const outer=offset(shape,sidewalk),reserved=offset(shape,Math.max(sidewalk,wallGap)+.025);
-      if(!validRing(shape,outer)||!validRing(shape,reserved))continue;
-      if(!maskContains(reserved,l,mask)||!polygonFree(reserved,obstacles)||!polygonFree(outer,roadReserve,l.setback))continue;
+      const key=Math.max(sidewalk,wallGap),outer=sidewalk===smallest?smallOuter:offset(shape,sidewalk);let reserved=reserveCache.get(key);
+      if(reserved===false)continue;if(!reserved){reserved=offset(shape,key+.025);if(!maskContains(reserved,l,mask)||!polygonFree(reserved,obstacles)||!validRing(shape,reserved)){reserveCache.set(key,false);continue}reserveCache.set(key,reserved)}
+      if(!polygonFree(outer,roadReserve,l.setback)||!validRing(shape,outer))continue;
       ids.add(id);lots.push({id,points:shape,outer,generated:true,sourceRoadId:nearest?.r.id||'',brushLayerId:l.id,brushHeight:l.height+l.offset,brushSidewalk:sidewalk,brushProfile:l.profile,brushFloors:l.floors,brushShape:k});obstacles.add(bounds(reserved),reserved);occupied+=Math.abs(signedArea(reserved));count++;return true
      }
     }

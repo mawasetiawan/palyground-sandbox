@@ -2,7 +2,7 @@ import {rememberGISTerrain} from './gis-surface-policy.mjs?v=0.4.20';
 import {normalizeDataset,normalizeGISRef,GIS_MAX_BYTES} from './world-gis-dataset.mjs?v=0.4.17';
 const memory=new Map(),inflight=new Map(),DB='roundbox.sandbox.gis.cache.v1',STORE='datasets',REPO='mawasetiawan/palyground-sandbox',ROOT=new URL('../gis-data/',import.meta.url).href;
 const encoder=new TextEncoder();
-export async function datasetHash(text){const bytes=encoder.encode(text);if(bytes.length>GIS_MAX_BYTES)throw Error('GIS dataset exceeds 16 MiB. Reduce arena size.');const hash=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')}
+export async function datasetHash(text){const bytes=encoder.encode(text);if(bytes.length>GIS_MAX_BYTES)throw Error('GIS dataset exceeds 16 MiB. Reduce arena size.');if(!crypto.subtle){const r=await fetch('/lan-api/hash',{method:'POST',body:bytes,headers:{'Content-Type':'application/octet-stream'}});if(!r.ok)throw Error('SHA-256 unavailable; use localhost or LAN server');const j=await r.json();if(!/^[a-f0-9]{64}$/.test(j.hash))throw Error('Invalid LAN hash');return j.hash}const hash=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')}
 function remember(hash,d){rememberGISTerrain(hash,d.gis,d.roads);memory.delete(hash);memory.set(hash,d);while(memory.size>4)memory.delete(memory.keys().next().value);return d}
 export const cachedGIS=ref=>ref?memory.get(ref.hash)||null:null;
 function database(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error('GIS cache unavailable'));r.onblocked=()=>reject(Error('GIS cache blocked'))})}
@@ -24,7 +24,7 @@ export async function loadGIS(raw,{retry=false}={}){
  const ref=normalizeGISRef(raw);if(!retry&&memory.has(ref.hash)){const d=memory.get(ref.hash);if(d.gis.size!==ref.size)throw Error('GIS dataset size mismatch');return d}
  if(inflight.has(ref.hash)){const d=await inflight.get(ref.hash);if(d.gis.size!==ref.size)throw Error('GIS dataset size mismatch');return d}
  const task=(async()=>{let text;try{text=await readCache(ref.hash)}catch{}if(typeof text==='string')try{return await verify(text,ref)}catch{}
- if(ref.source==='local')throw Error('Local GIS dataset missing or damaged. Import the original capture on this device.');
+ if(ref.source==='local'){const r=await fetch('/lan-api/gis/'+ref.hash,{cache:'no-store'}).catch(()=>null);if(!r?.ok)throw Error('Local GIS dataset missing or damaged. Import original capture or let LAN host share it.');text=await r.text();const d=await verify(text,ref);try{await writeCache(ref.hash,text)}catch{}return d}
  let r=await fetch(ROOT+ref.hash+'.json',{cache:'no-store'}).catch(()=>null);if(!r?.ok)r=await fetch('https://raw.githubusercontent.com/'+REPO+'/main/gis-data/'+ref.hash+'.json',{cache:'no-store'});if(!r.ok)throw Error('GIS dataset HTTP '+r.status);text=await r.text();const d=await verify(text,ref);try{await writeCache(ref.hash,text)}catch{}return d})();
  inflight.set(ref.hash,task);try{return await task}finally{inflight.delete(ref.hash)}
 }

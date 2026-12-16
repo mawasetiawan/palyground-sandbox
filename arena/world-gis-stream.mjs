@@ -37,7 +37,7 @@ export function createGISStream(parent,prepare,{onError=()=>{},editor=false}={})
  e.areas=createAreaVisuals(e.root,prepare,{editor,lazyGIS:true,onError:fail});e.areas.sync(cfg,dataset.gis.size);e.detail=true
  }
  function updateCamera(camera,{editor=false,player=null}={}){
- if(!dataset||disposed)return;buildings.update(camera,{editor,player});grassLayer.updateCamera(camera);biomeLayer.updateCamera(camera,editor?null:player);camera.updateMatrixWorld();frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+ if(!dataset||disposed)return;grassLayer.updateCamera(camera);camera.updateMatrixWorld();frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
  const options=gisSettings(layout.gisSettings),detailRange=editor?Math.max(450,options.detailDistance):options.detailDistance,now=performance.now(),range=editor?Math.max(400,camera.position.length()+dataset.gis.size):Math.max(200,detailRange+40,(buildingIndex(dataset.gis)?.settings.far||0)+12);
  const visible=plan.map(c=>({c,d:Math.min(c.box.distanceToPoint(camera.position),player&&!editor?c.box.distanceToPoint(player):Infinity),near:!!player&&!editor&&c.box.distanceToPoint(player)<detailRange})).filter(({c,d,near})=>d<=range&&(near||frustum.intersectsBox(c.box))).sort((a,b)=>a.d-b.d);
  const wanted=new Set(visible.map(v=>v.c.id));for(const [id,e] of live){e.root.visible=wanted.has(id);if(!e.root.visible&&now-e.lastSeen>1500)drop(id)}
@@ -46,6 +46,7 @@ export function createGISStream(parent,prepare,{onError=()=>{},editor=false}={})
  if(step!==e.step&&changes<2){const next=geometry(c,step);e.mesh.geometry.dispose();e.mesh.geometry=next;e.step=step;changes++}
  const show=d<detailRange&&e.step===1;if(!show&&e.detail)detail(c,e,false);else if(show&&!e.detail&&detailBuilds<1){detail(c,e,true);detailBuilds++}e.roads?.updateCamera(camera);if(e.areas&&areaBudget>0)areaBudget-=e.areas.updateCamera(camera,areaBudget);
  }
+ const div=Math.round(Math.sqrt(plan.length)),side=dataset.gis.size/div,half=dataset.gis.size/2,chunkQuality=(x,z)=>{const ix=Math.max(0,Math.min(div-1,Math.floor((x+half)/side))),iz=Math.max(0,Math.min(div-1,Math.floor((z+half)/side))),e=live.get(ix+'_'+iz);return !e?.root.visible?0:e.step};const lodKey=[...live].filter(([,e])=>e.root.visible).map(([id,e])=>id+':'+e.step).sort().join('|');buildings.update(camera,{editor,player,chunkQuality,lodKey});biomeLayer.updateCamera(camera,editor?null:player,chunkQuality,lodKey);
  if(visible.every(({c})=>live.has(c.id))&&visible.filter(({d})=>d<detailRange).every(({c})=>live.get(c.id)?.detail))firstReady=true
  }
  function status(){if(!layout?.gisRef)return {total:0,ready:0,errors:[]};return {total:1,ready:!loading&&!error&&firstReady?1:0,errors:error?[error]:[]}}

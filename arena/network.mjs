@@ -21,7 +21,7 @@ import {resolveReactionTiming,resolveAttackCombo} from './reaction-timing.mjs?v=
 import {createHostClock} from './host-clock.mjs?v=0.2.3';
 export const PROTOCOL='0.5.1';
 export async function connectNetwork(callbacks={},options={}){
- const transport=await resolveNetworkTransport(options.transportFactory),independent=transport.name==='independent-lan',routeName=independent?'LAN server':'Firebase';
+ const transport=await resolveNetworkTransport(options.transportFactory),independent=['independent-lan','browser-p2p'].includes(transport.name),routeName=transport.name==='browser-p2p'?'P2P browser':independent?'LAN server':'Firebase';
  const {R,systemRef,push,onValue,onDisconnect,serverTimestamp,query,limitToLast,tagged,set,update,remove,get,runTransaction,login}=transport;
  const now=()=>Date.now()+offset;
  const budget=createWorldBudget(),inputGate=createInputGate(),meter=createTrafficMeter();let disposed=false,cloudEncoded=null,lastCloudAttempt=-Infinity,lastBudgetNotice=-Infinity,inputWrite=null;const traffic=(kind,bytes)=>meter.add(independent?kind.replace('cloud','direct'):kind,bytes,performance.now());
@@ -132,7 +132,7 @@ export async function connectNetwork(callbacks={},options={}){
   // Static layout and rules travel once at initial/phase transitions. No periodic full upload.
   const phaseChange=!lastWire||lastWire.epoch!==next.epoch||lastWire.phase!==next.phase;
   const patch=worldFailed&&!phaseChange?Object.fromEntries([...new Set([...Object.keys(lastWire||{}),...Object.keys(next)])].filter(k=>k!=='layout'&&k!=='mapRules').map(k=>[k,next[k]??null])):phaseChange?next:worldDelta(next,lastWire);
-  if(!Object.keys(patch).length)return;const size=payloadBytes(patch),decision=independent?'send':budget.permit({now:mono,peers,allDirect:false,bytes:size});stats.fallback=independent?'lan-server':decision==='send'?'limited':decision;
+  if(!Object.keys(patch).length)return;const size=payloadBytes(patch),decision=independent?'send':budget.permit({now:mono,peers,allDirect:false,bytes:size});stats.fallback=independent?transport.name:decision==='send'?'limited':decision;
   if(decision!=='send'){stats.skippedWorldUpdates++;if(decision==='budget'&&mono-lastBudgetNotice>=15000){lastBudgetNotice=mono;emit('error','Firebase fallback bandwidth limit · use direct P2P/LAN or Solo Offline for this map.')}return}
   const loc=R('matches/'+id+'/world'),legacy=phaseChange||!lastLogical?payloadBytes(logical):payloadBytes(worldDelta(logical,lastLogical));
   if(!independent)stats.estimatedFanoutBytes+=(size+256)*peers;traffic('cloudTxBps',size);

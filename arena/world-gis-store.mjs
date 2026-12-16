@@ -15,7 +15,7 @@ export async function publishGIS(dataset,token){
  const bytes=encoder.encode(text);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  const url='https://api.github.com/repos/'+REPO+'/contents/gis-data/'+hash+'.json',headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'};
  const existing=await fetch(url+'?ref=main',{headers,cache:'no-store'});
- if(existing.ok){const file=await existing.json();if(file.encoding!=='base64'||typeof file.content!=='string')throw Error('Existing GIS file requires deployment or an authenticated large-file reader');const bytes=Uint8Array.from(atob(file.content.replace(/\s/g,'')),c=>c.charCodeAt(0));await verify(new TextDecoder().decode(bytes),ref)}
+ if(existing.ok){const file=await existing.json();if(file.encoding==='base64'&&typeof file.content==='string'){const bytes=Uint8Array.from(atob(file.content.replace(/\s/g,'')),c=>c.charCodeAt(0));await verify(new TextDecoder().decode(bytes),ref)}else{const raw=await fetch(url+'?ref=main',{headers:{...headers,Accept:'application/vnd.github.raw+json'},cache:'no-store'});if(!raw.ok)throw Error('Existing GIS file read HTTP '+raw.status);await verify(await raw.text(),ref)}}
  else if(existing.status===404){const response=await fetch(url,{method:'PUT',headers,body:JSON.stringify({branch:'main',message:'Publish immutable GIS dataset '+hash.slice(0,12),content:btoa(binary)})});if(!response.ok)throw Error('GIS publish HTTP '+response.status);}
  else throw Error('GitHub GIS lookup HTTP '+existing.status);
  try{await writeCache(hash,text)}catch{}remember(hash,d);return ref
@@ -25,6 +25,6 @@ export async function loadGIS(raw,{retry=false}={}){
  if(inflight.has(ref.hash)){const d=await inflight.get(ref.hash);if(d.gis.size!==ref.size)throw Error('GIS dataset size mismatch');return d}
  const task=(async()=>{let text;try{text=await readCache(ref.hash)}catch{}if(typeof text==='string')try{return await verify(text,ref)}catch{}
  if(ref.source==='local')throw Error('Local GIS dataset missing or damaged. Import the original capture on this device.');
- const r=await fetch(ROOT+ref.hash+'.json',{cache:'no-store'});if(!r.ok)throw Error('GIS dataset HTTP '+r.status);text=await r.text();const d=await verify(text,ref);try{await writeCache(ref.hash,text)}catch{}return d})();
+ let r=await fetch(ROOT+ref.hash+'.json',{cache:'no-store'}).catch(()=>null);if(!r?.ok)r=await fetch('https://raw.githubusercontent.com/'+REPO+'/main/gis-data/'+ref.hash+'.json',{cache:'no-store'});if(!r.ok)throw Error('GIS dataset HTTP '+r.status);text=await r.text();const d=await verify(text,ref);try{await writeCache(ref.hash,text)}catch{}return d})();
  inflight.set(ref.hash,task);try{return await task}finally{inflight.delete(ref.hash)}
 }

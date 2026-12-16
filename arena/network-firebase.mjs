@@ -8,8 +8,8 @@ export async function createFirebaseTransport(){
  const pathOf=loc=>{try{return decodeURIComponent(new URL(loc.toString()).pathname).replace('/'+prefix,'')}catch{return 'database'}};
  const tagged=(op,loc,e)=>{const err=new Error(op+' '+pathOf(loc)+': '+(e?.message||e));err.code=e?.code;return err};
  const op=(name,fn)=>(loc,...args)=>Promise.resolve().then(()=>fn(loc,...args)).catch(e=>{throw tagged(name,loc,e)});
- await auth.authStateReady();
- return {name:'firebase',R:p=>d.ref(db,prefix+p),systemRef:p=>d.ref(db,p),push:d.push,onValue:d.onValue,onDisconnect:d.onDisconnect,serverTimestamp:d.serverTimestamp,query:d.query,limitToLast:d.limitToLast,tagged,
+ d.goOnline(db);await auth.authStateReady();
+ return {name:'firebase',disconnect:()=>d.goOffline(db),R:p=>d.ref(db,prefix+p),systemRef:p=>d.ref(db,p),push:d.push,onValue:d.onValue,onDisconnect:d.onDisconnect,serverTimestamp:d.serverTimestamp,query:d.query,limitToLast:d.limitToLast,tagged,
  set:op('WRITE',d.set),update:op('UPDATE',d.update),remove:op('DELETE',d.remove),get:op('READ',d.get),runTransaction:op('TRANSACTION',(loc,fn)=>d.runTransaction(loc,fn,{applyLocally:false})),
  async login(){await authSdk.setPersistence(auth,authSdk.browserLocalPersistence);if(auth.currentUser&&!auth.currentUser.isAnonymous)await authSdk.signOut(auth);if(!auth.currentUser)await authSdk.signInAnonymously(auth);return auth.currentUser}};
 }

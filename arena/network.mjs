@@ -12,7 +12,7 @@ import {allJoinersReady,resetLobbyReadiness} from './lobby-policy.mjs?v=0.3.50';
 import {legacyMaps,mapIndex,normalizeMap,updateMapRecords,deleteArena,mapForWorld,beginLoading,activateLoadedWorld,rulesForWorld,LOBBY_ID} from './map-catalog.mjs?v=0.3.56';
 import {wireSnapshot,worldDelta,quantizeInput} from './network-wire.mjs?v=0.3.27';
 import {encodeAudioMix} from './audio-mix.mjs?v=0.3.0';
-import {encodeWorld,decodeWorld,payloadBytes} from './network-binary.mjs?v=0.3.80';
+import {encodeWorld,decodeWorld,payloadBytes} from './network-binary.mjs?v=0.5.4';
 import {resolveNetworkTransport,registerNetworkTransport} from './network-transport.mjs?v=0.3.80';
 export {registerNetworkTransport};
 import {removeRoomPlayer,createWorld,beginWorld,advanceWorld,ranking,settings} from './core.mjs?v=0.3.56';

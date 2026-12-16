@@ -1,3 +1,4 @@
+import {legacyClassId,normalizeClassGraph,upsertClass,bindClass} from './universal-class/registry.mjs';
 import {itemDefaults} from './world-config.mjs?v=0.4.17';
 import {migrateActorFaction} from './actor-faction-policy.mjs?v=0.4.88';
 import {linkedVehicle,diffClassPatch} from './vehicle-class-inheritance.mjs?v=0.4.81';
@@ -38,6 +39,7 @@ export function instantiateTemplate(template,layout,cfg,{actorId,definitionId,po
  }
  const row=normalizeActor(a,cfg.arena);if(!row)throw Error('Invalid template actor.');next.actors.push(row);
  if(next.actors.reduce((n,a)=>n+(a.ai?.count||0),0)>MAX_AI_ACTORS)throw Error('Maximum '+MAX_AI_ACTORS+' AI actors.');
+ if(isBankEntity(template)){const d=next.definitions.find(x=>x.id===row.defId),parentId=legacyClassId(row,d);if(parentId){let graph=normalizeClassGraph(next.classGraph),classId='custom.rack.'+template.id;const previous=graph.classes.find(c=>c.id===classId);if(previous&&previous.parentId!==parentId)throw Error('Rack master mechanic changed; create a separate master');if(!previous)graph=upsertClass(graph,{id:classId,label:template.name,parentId,components:{}});next.classGraph=bindClass(graph,row,d,classId)}}
  serializeWorldLayout(next,cfg);return {layout:next,actor:row}
 }
 

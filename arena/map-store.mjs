@@ -9,5 +9,6 @@ export function localMapStore(storage,legacy,layouts={}){
  save:(record,expected)=>{write(updateMapRecords(records,record,expected),new Set([...authored,record.id]));return normalizeMap(records[record.id])},
  saveCopy:(record,expected)=>{if((records[record.id]?.revision||0)!==expected)throw Error('Local map changed; reopen editor');const m=normalizeMap({...record,revision:Math.max(expected+1,(record.revision||0)+1)});write({...records,[m.id]:m},new Set([...authored,m.id]));return m},
  adoptPublished:record=>{const m=normalizeMap(record),mark=new Set(authored);mark.delete(m.id);write({...records,[m.id]:m},mark);return m},
+ dropCached:id=>{if(authored.has(id)||!records[id]||id===LOBBY_ID)return;const next={...records};delete next[id];if(!Object.values(next).some(r=>r.kind==='arena'))next[LEGACY_ARENA_ID]=legacyMaps(legacy,layouts)[LEGACY_ARENA_ID];write(next,new Set(authored))},
  remove:(id,expected)=>{const mark=new Set(authored);mark.delete(id);write(deleteArena(records,id,expected),mark)}}
 }

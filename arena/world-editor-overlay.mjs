@@ -47,7 +47,6 @@ import {nativeAnimationClips,compatiblePublishedSlots} from './avatar.mjs?v=0.4.
 import {createGISStream} from './world-gis-stream.mjs?v=0.4.17';
 import {captureDataset} from './world-gis-dataset.mjs?v=0.4.17';
 import {storeLocalGIS} from './world-gis-store.mjs?v=0.4.17';
-import {publishWorldGIS} from './asset-library.mjs?v=0.4.17';
 import {openGISDock} from './world-gis-dock.mjs?v=0.4.16';
 import {createGISTerrain} from './world-gis-terrain.mjs?v=0.4.16';
 import {heightAt,terrainTriangles} from './world-gis.mjs?v=0.4.16';

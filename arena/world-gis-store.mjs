@@ -15,7 +15,7 @@ export async function publishGIS(dataset,token){
  const bytes=encoder.encode(text);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  const url='https://api.github.com/repos/'+REPO+'/contents/gis-data/'+hash+'.json',headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'};
  const existing=await fetch(url+'?ref=main',{headers,cache:'no-store'});
- if(existing.ok){const file=await existing.json();if(file.encoding!=='base64'||typeof file.content!=='string')throw Error('Existing GIS file requires deployment or an authenticated large-file reader');const bytes=Uint8Array.from(atob(file.content.replace(/\s/g,'')),c=>c.charCodeAt(0));await verify(new TextDecoder().decode(bytes),ref)}
+ if(existing.ok){const file=await existing.json();if(file.encoding==='base64'&&typeof file.content==='string'){const bytes=Uint8Array.from(atob(file.content.replace(/\s/g,'')),c=>c.charCodeAt(0));await verify(new TextDecoder().decode(bytes),ref)}else{const raw=await fetch(url+'?ref=main',{headers:{...headers,Accept:'application/vnd.github.raw+json'},cache:'no-store'});if(!raw.ok)throw Error('Existing GIS file read HTTP '+raw.status);await verify(await raw.text(),ref)}}
  else if(existing.status===404){const response=await fetch(url,{method:'PUT',headers,body:JSON.stringify({branch:'main',message:'Publish immutable GIS dataset '+hash.slice(0,12),content:btoa(binary)})});if(!response.ok)throw Error('GIS publish HTTP '+response.status);}
  else throw Error('GitHub GIS lookup HTTP '+existing.status);
  try{await writeCache(hash,text)}catch{}remember(hash,d);return ref

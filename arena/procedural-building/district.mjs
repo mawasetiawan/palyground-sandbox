@@ -1,3 +1,4 @@
+import {brushDataset} from '../procedural-district/brush-policy.mjs';
 /* Procedural district overlay: runtime-only, deterministic, no GIS writes. */
 import {heightAt} from '../world-gis.mjs?v=0.4.16';
 export function districtSettings(raw={}) {
@@ -89,4 +90,6 @@ function generateDistrict(dataset,settings,layout,heightAt) {
  return {...dataset,roads:[...roads,...generated],gis:{...g,buildings:[...(g.buildings||[]),...lots]},proceduralDistrict:{roads:generated.length,lots:lots.length}};
 }
 const cache=new WeakMap();
-export function districtDataset(dataset,settings,layout){if(!dataset?.gis||!settings?.proceduralDistrict?.enabled||!layout?.gisRef)return dataset;const key=JSON.stringify([settings.proceduralDistrict,settings.roads,settings.areas,settings.proceduralBuildings?.enabled,settings.roadWidth,settings.roadLimits,settings.roadStyles,districtActorSignature(layout)]);let entries=cache.get(dataset.gis);if(!entries){entries=[];cache.set(dataset.gis,entries)}const prev=entries.find(v=>v.key===key&&v.roads===dataset.roads);if(prev)return prev.value;const value=generateDistrict(dataset,settings,layout,heightAt);entries.push({key,roads:dataset.roads,value});if(entries.length>3)entries.shift();return value}
+function legacyDistrictDataset(dataset,settings,layout){if(!dataset?.gis||!settings?.proceduralDistrict?.enabled||!layout?.gisRef)return dataset;const key=JSON.stringify([settings.proceduralDistrict,settings.roads,settings.areas,settings.proceduralBuildings?.enabled,settings.roadWidth,settings.roadLimits,settings.roadStyles,districtActorSignature(layout)]);let entries=cache.get(dataset.gis);if(!entries){entries=[];cache.set(dataset.gis,entries)}const prev=entries.find(v=>v.key===key&&v.roads===dataset.roads);if(prev)return prev.value;const value=generateDistrict(dataset,settings,layout,heightAt);entries.push({key,roads:dataset.roads,value});if(entries.length>3)entries.shift();return value}
+
+export function districtDataset(dataset,settings,layout){return brushDataset(legacyDistrictDataset(dataset,settings,layout),settings,layout)}

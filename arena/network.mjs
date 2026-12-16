@@ -121,16 +121,16 @@ export async function connectNetwork(callbacks={},options={}){
  // One acknowledged baseline at a time: no speculative delta baseline or stale phase writes.
  function sendWorld(id){
   if(!world||startBusy||room!==id||disposed)return;const peers=Object.keys(meta?.members||{}).filter(k=>k!==uid).length;if(!peers){stats.fallback='solo';return}
-  const generation=worldGeneration,stamp=now(),logical=wireSnapshot(world),next=encodeWorld(logical);lan?.sendWorld(next);
+  const generation=worldGeneration,stamp=now(),mono=performance.now(),logical=wireSnapshot(world),next=encodeWorld(logical);lan?.sendWorld(next);
   // Every direct peer has ACKed a usable snapshot. No recurring cloud gameplay mirror.
   if(lan?.allDirect()){stats.fallback='direct';return}
-  if(worldWrite||!online||stamp-lastCloudAttempt<WORLD_INTERVAL_MS)return;
-  lastCloudAttempt=stamp;
+  if(worldWrite||!online||mono-lastCloudAttempt<WORLD_INTERVAL_MS)return;
+  lastCloudAttempt=mono;
   // Static layout and rules travel once at initial/phase transitions. No periodic full upload.
   const phaseChange=!lastWire||lastWire.epoch!==next.epoch||lastWire.phase!==next.phase;
   const patch=worldFailed&&!phaseChange?Object.fromEntries([...new Set([...Object.keys(lastWire||{}),...Object.keys(next)])].filter(k=>k!=='layout'&&k!=='mapRules').map(k=>[k,next[k]??null])):phaseChange?next:worldDelta(next,lastWire);
-  if(!Object.keys(patch).length)return;const size=payloadBytes(patch),decision=budget.permit({now:performance.now(),peers,allDirect:false,bytes:size});stats.fallback=decision==='send'?'limited':decision;
-  if(decision!=='send'){stats.skippedWorldUpdates++;if(decision==='budget'&&stamp-lastBudgetNotice>=15000){lastBudgetNotice=stamp;emit('error','Firebase fallback bandwidth limit · use direct P2P/LAN or Solo Offline for this map.')}return}
+  if(!Object.keys(patch).length)return;const size=payloadBytes(patch),decision=budget.permit({now:mono,peers,allDirect:false,bytes:size});stats.fallback=decision==='send'?'limited':decision;
+  if(decision!=='send'){stats.skippedWorldUpdates++;if(decision==='budget'&&mono-lastBudgetNotice>=15000){lastBudgetNotice=mono;emit('error','Firebase fallback bandwidth limit · use direct P2P/LAN or Solo Offline for this map.')}return}
   const loc=R('matches/'+id+'/world'),legacy=phaseChange||!lastLogical?payloadBytes(logical):payloadBytes(worldDelta(logical,lastLogical));
   stats.estimatedFanoutBytes+=(size+256)*peers;traffic('cloudTxBps',size);
   const task=(phaseChange?set(loc,patch):update(loc,patch)).then(()=>{if(generation===worldGeneration){lastWire=next;lastLogical=logical;stats.lastCloudAt=stamp;worldFailed=false;stats.updates++;stats.legacyBytes+=legacy;stats.wireBytes+=size;stats.lastLegacyBytes=legacy;stats.lastWireBytes=size;emit('networkStats',{...stats})}}).catch(e=>{if(generation===worldGeneration){worldFailed=true;fail(e)}}).finally(()=>{if(generation===worldGeneration&&worldWrite===task)worldWrite=null});worldWrite=task

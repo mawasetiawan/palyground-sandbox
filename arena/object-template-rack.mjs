@@ -1,3 +1,4 @@
+import {itemDefaults} from './world-config.mjs?v=0.4.17';
 import {migrateActorFaction} from './actor-faction-policy.mjs?v=0.4.88';
 import {linkedVehicle,diffClassPatch} from './vehicle-class-inheritance.mjs?v=0.4.81';
 import {isVehicleDefinition} from './vehicle-class-storage.mjs?v=0.4.72';
@@ -43,3 +44,16 @@ export function instantiateTemplate(template,layout,cfg,{actorId,definitionId,po
 // Map snapshots remain authoritative in multiplayer. Synchronize a rack master explicitly per map.
 export function syncVehicleMaster(layout,template,cfg){if(!isBankEntity(template)||!isVehicleDefinition(template.definition))throw Error('Vehicle rack master unavailable');const ids=new Set(layout.actors.filter(a=>linkedVehicle(a)&&a.entityClassId===template.id).map(a=>a.defId));if(!ids.size)return 0;layout.definitions=layout.definitions.map(d=>ids.has(d.id)?normalizeDefinition({...template.definition,id:d.id},cfg):d);return layout.actors.filter(a=>linkedVehicle(a)&&a.entityClassId===template.id).length}
 export function linkVehicleMaster(layout,actor,template,cfg,definitionId){if(!isVehicleDefinition(template?.definition)||!isBankEntity(template)||actor?.type!=='item')throw Error('Select a vehicle class');const old=authoredTemplateDefinition(layout,actor,cfg,true);if(!isVehicleDefinition(old))throw Error('Not a vehicle');let d=layout.definitions.find(d=>layout.actors.some(a=>linkedVehicle(a)&&a.entityClassId===template.id&&a.defId===d.id));if(!d){if(!validId(definitionId)||layout.definitions.some(x=>x.id===definitionId)||layout.definitions.length>=96)throw Error('Definition limit');d=normalizeDefinition({...template.definition,id:definitionId},cfg);layout.definitions.push(d)}const patch=diffClassPatch(d.possession,old.possession),over={};for(const [k,v] of Object.entries(old))if(!['id','name','vehicleTuning','possession'].includes(k)&&JSON.stringify(v)!==JSON.stringify(d[k]))over[k]=clone(v);actor.defId=d.id;actor.entityClassId=template.id;actor.vehicleClassLinked=true;delete actor.itemOverrides;delete actor.classPossessionPatch;delete actor.itemAttributeGroup;if(Object.keys(over).length)actor.itemOverrides=over;if(Object.keys(patch).length)actor.classPossessionPatch=patch;const tune=old.vehicleTuning||{};if(Object.keys(tune).length)actor.vehicleTuning=clone(tune);else delete actor.vehicleTuning;return actor}
+
+// Starter masters use the legacy mechanisms that are actually available, not planned weapon metadata.
+export function starterMasters(cfg){
+ const rows=[['scene','Scene Object','scene'],['spawn','Player Spawn','spawn'],['npc','NPC Generic','npc'],['enemy','Enemy','enemy'],['ally','Ally','ally'],['ai_spawner','AI Spawner','ai_spawner'],...ENTITY_TYPES.map(type=>[type,type.split('_').map(s=>s[0].toUpperCase()+s.slice(1)).join(' '),type]),['light','Light Item','item','light'],['heavy','Heavy Item','item','heavy'],['interact','Timed Interaction','item','interact'],['consume','Consumable','item','consume'],['vehicle','Vehicle','item','constraint','vehicle'],['mounted','Mounted','item','constraint','mounted']];
+ const masters=rows.map(([key,name,type,kind,preset])=>{const d=kind?{...itemDefaults(kind,cfg),name,...(preset?{possession:{...itemDefaults(kind,cfg).possession,preset}}:{})}:null;return createEntityTemplate({id:'master_'+key,name:name+' Master',type,definition:d,scope:'starter'},cfg)});
+ for(const road of [false,true]){const key=road?'road':'route',name=(road?'Road':'Route')+' Master',actor=normalizeActor({id:'template',type:'route',name,position:[0,0,0],points:[[0,0,0],[Math.min(4,(cfg.arena||22)/4),0,0]],...(road?{road:{enabled:true}}:{})},cfg.arena);masters.push({id:'master_'+key,name,scope:'starter',origin:'class',entryKind:'entity',actor})}
+ return validateRack({schema,entries:masters}).entries
+}
+export function ensureStarterMasters(cfg,storage=localStorage,{force=false}={}){
+ const key=RACK_KEY+'.starter.v1',rack=readRack(storage);if(!force&&storage.getItem(key)==='1')return rack;
+ const existing=new Set(rack.entries.map(x=>x.id)),missing=starterMasters(cfg).filter(x=>!existing.has(x.id));if(rack.entries.length+missing.length>RACK_LIMIT)throw Error('Rack is full; starter masters not added');
+ const saved=missing.length?writeRack({...rack,entries:[...rack.entries,...missing]},storage):rack;storage.setItem(key,'1');return saved
+}

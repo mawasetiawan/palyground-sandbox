@@ -1,6 +1,6 @@
 import {rememberGISTerrain} from './gis-surface-policy.mjs?v=0.4.20';
 import {normalizeDataset,normalizeGISRef,GIS_MAX_BYTES} from './world-gis-dataset.mjs?v=0.4.17';
-const memory=new Map(),inflight=new Map(),DB='roundbox.gis.cache.v1',STORE='datasets',REPO='mawasetiawan/roundbox-office-party',ROOT='https://raw.githubusercontent.com/'+REPO+'/main/gis-data/';
+const memory=new Map(),inflight=new Map(),DB='roundbox.sandbox.gis.cache.v1',STORE='datasets',REPO='mawasetiawan/palyground-sandbox',ROOT=new URL('../gis-data/',import.meta.url).href;
 const encoder=new TextEncoder();
 export async function datasetHash(text){const bytes=encoder.encode(text);if(bytes.length>GIS_MAX_BYTES)throw Error('GIS dataset exceeds 16 MiB. Reduce arena size.');const hash=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')}
 function remember(hash,d){rememberGISTerrain(hash,d.gis,d.roads);memory.delete(hash);memory.set(hash,d);while(memory.size>4)memory.delete(memory.keys().next().value);return d}
@@ -15,8 +15,8 @@ export async function publishGIS(dataset,token){
  const bytes=encoder.encode(text);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  const url='https://api.github.com/repos/'+REPO+'/contents/gis-data/'+hash+'.json',headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'};
  const existing=await fetch(url+'?ref=main',{headers,cache:'no-store'});
- if(existing.ok){const raw=await fetch(ROOT+hash+'.json',{cache:'no-store'});if(!raw.ok)throw Error('Existing GIS file unavailable');await verify(await raw.text(),ref)}
- else if(existing.status===404){const response=await fetch(url,{method:'PUT',headers,body:JSON.stringify({branch:'main',message:'Publish immutable GIS dataset '+hash.slice(0,12),content:btoa(binary)})});if(!response.ok){const raw=await fetch(ROOT+hash+'.json',{cache:'no-store'});if(!raw.ok)throw Error('GIS publish HTTP '+response.status);await verify(await raw.text(),ref)}}
+ if(existing.ok){const file=await existing.json();if(file.encoding!=='base64'||typeof file.content!=='string')throw Error('Existing GIS file requires deployment or an authenticated large-file reader');const bytes=Uint8Array.from(atob(file.content.replace(/\s/g,'')),c=>c.charCodeAt(0));await verify(new TextDecoder().decode(bytes),ref)}
+ else if(existing.status===404){const response=await fetch(url,{method:'PUT',headers,body:JSON.stringify({branch:'main',message:'Publish immutable GIS dataset '+hash.slice(0,12),content:btoa(binary)})});if(!response.ok)throw Error('GIS publish HTTP '+response.status);}
  else throw Error('GitHub GIS lookup HTTP '+existing.status);
  try{await writeCache(hash,text)}catch{}remember(hash,d);return ref
 }

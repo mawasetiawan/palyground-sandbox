@@ -3,7 +3,7 @@ import json
 import re
 import urllib.request
 
-CATALOG_URL = "https://raw.githubusercontent.com/mawasetiawan/roundbox-office-party/main/assets/characters/catalog.json"
+CATALOG_URL = "https://raw.githubusercontent.com/mawasetiawan/palyground-sandbox/main/assets/characters/catalog.json"
 SLOT_SCHEMA = "roundbox.animation-catalog/1"
 _ID = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 _slots = ()

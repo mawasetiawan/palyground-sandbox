@@ -1,5 +1,5 @@
 import {createBiomeLayer} from './procedural-biome/renderer.mjs';
-import {districtDataset,districtActorSignature,districtSettings} from './procedural-building/district.mjs';
+import {districtDataset,districtActorSignature} from './procedural-building/district.mjs';
 import {prepareBuildingTerrain,buildingIndex,protectedBuildingSignature} from './procedural-building/world.mjs';
 import {createProceduralBuildingWorld} from './procedural-building/renderer.mjs';
 import {createGrassLayer,createGrassSurface,setGrassSurface} from './gis-grass-material.mjs?v=0.4.63';
@@ -53,5 +53,5 @@ export function createGISStream(parent,prepare,{onError=()=>{},editor=false}={})
  function rows(){return new Map([...live.values()].flatMap(e=>e.areas?[...e.areas.rows]:[]))}
  function select(ids){for(const e of live.values())e.areas?.select(ids)}
  function setVisibility({floor=true,road=true,area=true,hiddenIds=new Set()}={}){grassLayer.group.visible=floor;biomeLayer.group.visible=floor;buildings.setVisibility(area,hiddenIds);for(const e of live.values()){e.mesh.visible=floor;if(e.roads)e.roads.group.visible=road;if(e.areas){e.areas.group.visible=area;for(const [id,row] of e.areas.rows)row.root.visible=!hiddenIds.has(id)}}}
- return {group,sync,updateCamera,status,select,setVisibility,get areaRows(){return rows()},get data(){return sourceDataset},get district(){return runtimeDataset?.proceduralDistrict||null},get junctions(){return nodes},height(x,z){return dataset?heightAt(dataset.gis,x,z):null},dispose(){disposed=true;clear();buildings.dispose();grassLayer.dispose();biomeLayer.dispose();material.dispose();group.removeFromParent()}}
+ return {group,sync,updateCamera,status,select,setVisibility,get areaRows(){return rows()},get data(){return sourceDataset},get district(){return runtimeDataset?.districtBrush||null},get junctions(){return nodes},height(x,z){return dataset?heightAt(dataset.gis,x,z):null},dispose(){disposed=true;clear();buildings.dispose();grassLayer.dispose();biomeLayer.dispose();material.dispose();group.removeFromParent()}}
 }

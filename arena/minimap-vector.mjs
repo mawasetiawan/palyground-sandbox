@@ -17,7 +17,7 @@ export function* vectorFeatures(layout,dataset,{routeSamples,gisRoadProfile,gisS
  const settings=gisSettings(layout?.gisSettings);dataset=districtDataset(dataset,settings,layout);const g=dataset?.gis||layout?.gis,styles=new Map(),road=(r,isGIS)=>{let s=r.road||{};if(isGIS){const key=[s.width,s.mark,s.color,s.brushLayer,s.brushKind,s.texture].join('|');if(!styles.has(key))styles.set(key,gisRoadProfile(s,settings));s=styles.get(key)}return s};
  for(const r of dataset?.roads||[]){if(!settings.roads)break;const s=road(r,true);yield {kind:'road',points:r.points,color:s.color,width:s.width,priority:s.layerPriority||0}}
  for(const r of layout?.actors||[]){if(r.type!=='route'||!r.road?.enabled||r.minimapVisible===false)continue;const isGIS=!!g&&r.id.startsWith('gisroad_');if(isGIS&&!settings.roads)continue;const s=road(r,isGIS);yield {kind:'road',points:routeSamples(r,true),color:s.color,width:s.width,priority:s.layerPriority||0}}
- if(settings.areas)for(const b of g?.buildings||[]){const s=layout?.areaConfig?.overrides?.[b.id];yield {kind:'building',points:b.points,color:s?.color||'#b9ad99'}}
+ if(settings.areas)for(const b of (g?.buildings||[]).filter(b=>b.brushLayerId)){const s=layout?.areaConfig?.overrides?.[b.id];yield {kind:'building',points:b.points,color:s?.color||'#b9ad99'}}
 }
 export function advanceVectorIndex(index,iterator,{clock=()=>performance.now(),budget=2,max=256}={}){const start=clock();for(let i=0;i<max;i++){const next=iterator.next();if(next.done)return true;const r=next.value;addMapFeature(index,r.kind,r.points,r.color,r.width,r.priority);if(clock()-start>=budget)return false}return false}
 export function mapActorEnabled(row,defaultValue=true){return typeof row?.minimapVisible==='boolean'?row.minimapVisible:defaultValue}

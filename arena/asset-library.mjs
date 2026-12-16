@@ -71,6 +71,7 @@ export async function dependencyWarnings(path){try{return await checkDelete(path
 export async function runDependencyUpdate(removedIds=[]){if(!access())throw Error('Admin online required');if(uploadBusy)throw Error('Asset operation still running');const repo=await manageLibraryAsset('','dependencies');if(!ready)throw Error('GitHub inventory not verified; retry Update Dependency');const result=await updateDependencies([...new Set([...removedIds,...(repo.removedIds||[])])]);return {...result,warning:[repo.warning,result.warning].filter(Boolean).join(' · ')}}
 
 export async function publishWorldGIS(dataset){if(!access())throw Error('Admin online required for GIS publication.');if(uploadBusy)throw Error('Asset operation still running');const token=getToken();if(!token)throw Error('Connect GitHub upload token first.');uploadBusy=true;try{return await (await import('./world-gis-store.mjs?v=0.4.17')).publishGIS(dataset,token)}finally{uploadBusy=false}}
+export function repositoryMapToken(){if(!access())throw Error('Open an editable Console Editor');const token=getToken();if(!token)throw Error('Connect GitHub upload token first.');return token}
 function getToken(){try{return sessionStorage.getItem(TOKEN_KEY)||memoryToken}catch{return memoryToken}}
 function rememberToken(token){memoryToken=token;try{if(token)sessionStorage.setItem(TOKEN_KEY,token);else sessionStorage.removeItem(TOKEN_KEY)}catch{}}
 export function uploadsPending(){return uploadBusy}

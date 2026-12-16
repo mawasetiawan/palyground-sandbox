@@ -1,3 +1,4 @@
+import {readAdminFlag,ADMIN_PATH} from './editor-access-policy.mjs';
 import {createWorldBudget,createInputGate,createTrafficMeter,WORLD_INTERVAL_MS} from './network-economy-policy.mjs';
 import {parseTeamChoice} from './team-policy.mjs?v=0.4.89';
 import {createLanRoom,restoreDirectSnapshot} from './network-lan.mjs?v=0.4.81-r3';
@@ -36,6 +37,7 @@ export async function connectNetwork(callbacks={},options={}){
  const watch=(p,fn,bag=stop)=>{const loc=R(p);bag.push(onValue(loc,s=>fn(s.val()),e=>fail(tagged('LISTEN',loc,e))))};
  const clear=bag=>{while(bag.length)bag.pop()()};
  stop.push(onValue(systemRef('.info/serverTimeOffset'),s=>offset=Number(s.val())||0));
+ async function refreshAdmin(){if(!uid)throw Error('Firebase UID belum tersedia');try{const s=await get(R('admins/'+uid));admin=readAdminFlag(s);if(started)emit('settings',cfg,admin);return admin}catch(e){admin=false;if(started)emit('settings',cfg,admin);throw Error('Admin Firebase tidak dapat diperiksa di '+ADMIN_PATH+': '+e.message)}}
  async function initialize(name,avatar={}){
   if(started)return profile;
   const user=await login();uid=user.uid;
@@ -43,11 +45,11 @@ export async function connectNetwork(callbacks={},options={}){
   const p=await get(R('profiles/'+uid));
   profile=p.val()||{id:uid,name:String(name||user.displayName||'Player').trim().slice(0,24),avatar:{character:'yellow',hue:0,tag:'',...avatar}};
   if(!p.exists())await set(R('profiles/'+uid),profile);
-  const a=await get(R('admins/'+uid));admin=a.val()===true;
+  await refreshAdmin().catch(e=>fail(e));
   const c=await get(R('settings'));globalRaw=c.val()||{};cfg=settings(globalRaw);emit('settings',cfg,admin);emit('layouts',layoutRows(c.val()));
   watch('settings',v=>{globalRaw=v||{};cfg=settings(globalRaw);emit('settings',cfg,admin);emit('layouts',layoutRows(v));if(!Object.keys(mapSummaries).length)emit('maps',mapIndex(legacyMaps(globalRaw,layoutRows(globalRaw))))});
   const initialIndex=await get(R('maps/index'));mapSummaries=initialIndex.val()||{};emit('maps',Object.keys(mapSummaries).length?mapSummaries:mapIndex(legacyMaps(globalRaw,layoutRows(globalRaw))));watch('maps/index',v=>{mapSummaries=v||{};emit('maps',Object.keys(mapSummaries).length?mapSummaries:mapIndex(legacyMaps(globalRaw,layoutRows(globalRaw))))});
-  watch('admins/'+uid,v=>{admin=v===true;emit('settings',cfg,admin)});
+  {const loc=R('admins/'+uid);stop.push(onValue(loc,s=>{admin=readAdminFlag(s);emit('settings',cfg,admin)},e=>{admin=false;emit('settings',cfg,admin);fail(tagged('LISTEN',loc,e))}))}
   watch('lobbies',v=>{lobbies=v||{};emit('directory',lobbies,players)});
   watch('presence',v=>{presenceReady=true;players=v||{};emit('directory',lobbies,players);refreshRoomPresence()});
   watch('invites/'+uid,v=>emit('invites',v||{}));
@@ -69,7 +71,7 @@ export async function connectNetwork(callbacks={},options={}){
  function layoutRows(raw){return {main:typeof raw?.uiLayoutMain==='string'?raw.uiLayoutMain:null,hud:typeof raw?.uiLayoutHUD==='string'?raw.uiLayoutHUD:null,loading:typeof raw?.uiLoadingScreen==='string'?raw.uiLoadingScreen:null}}
  async function readHUDLayouts(){if(!online||!admin)throw Error('Admin Firebase harus online.');return layoutRows((await get(R('settings'))).val())}
  async function saveHUDLayout(kind,value,expected){const field=layoutField(kind);if(!field||!admin||!online)throw Error('Admin Firebase harus online.');if(typeof value!=='string'||value.length>200000)throw Error('Layout tidak valid atau terlalu besar.');const tx=await runTransaction(R('settings'),current=>{if(!admin||!online)return;const old=typeof current?.[field]==='string'?current[field]:null;if(old!==expected)return;return {...settings(current||{}),...current,[field]:value}});if(!tx.committed)throw Error('Layout berubah atau akses terputus. Buka ulang Layout Studio.');return tx.snapshot.val()[field]}
- async function saveSettings(value){if(!admin)throw Error('Hanya admin Firebase yang boleh menyimpan aturan global.');const next=settings(value);delete next.audioMix;await update(R('settings'),next)}
+ async function saveSettings(value){if(!admin||!online)throw Error('Hanya admin Firebase online yang boleh menyimpan aturan global.');const next=settings(value);delete next.audioMix;await update(R('settings'),next)}
  const readHostMap=id=>options.readHostMap?options.readHostMap(id):readMap(id);
  async function readMap(id){if(typeof id!=='string'||!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(id))throw Error('Invalid map ID');const s=await get(R('maps/records/'+id));if(s.exists())return normalizeMap(JSON.parse(s.val()));if(Object.keys(mapSummaries).length)throw Error('Map unavailable: '+id);const row=legacyMaps(globalRaw,layoutRows(globalRaw))[id];if(!row)throw Error('Map not found');return row}
  function unpackMaps(value){if(!value?.records)return legacyMaps(globalRaw,layoutRows(globalRaw));return Object.fromEntries(Object.entries(value.records).map(([id,row])=>[id,normalizeMap(JSON.parse(row))]))}
@@ -154,7 +156,7 @@ export async function connectNetwork(callbacks={},options={}){
  async function results(){const s=await get(query(R('results'),limitToLast(20)));return Object.values(s.val()||{}).sort((a,b)=>b.at-a.at)[0]?.ranking||[]}
  async function leave(){const id=room;if(!id)return;ticker?.stop();ticker=null;const oldLan=lan;lan=null;oldLan?.dispose();Object.assign(stats,{route:'Firebase',directPeers:0,directPeerIds:[]});cloudEncoded=null;clear(roomStop);roomPresence?.clear();roomPresence=null;room=null;worldGeneration++;pendingWorld=0;worldWrite=null;startBusy=false;lastWire=null;lastLogical=null;hostInputs=null;const wasHost=host,wasMember=!!meta?.members?.[uid]&&meta.phase!=='closed';host=false;meta=null;world=null;if(wasHost){await update(R('lobbies/'+id),{phase:'closed',updated:now()}).catch(fail)}else{await remove(R('inputs/'+id+'/'+uid)).catch(()=>{});if(wasMember)await set(R('requests/'+id+'/'+uid),{kind:'leave',at:serverTimestamp()}).catch(fail)}await runTransaction(R('seats/'+uid),v=>v?.conn===conn?null:undefined).catch(()=>{});await publishPresence().catch(fail);emit('room',null,null,false)}
  async function dispose(){if(disposed)return;disposed=true;clearInterval(heartbeat);clear(stop);online=false;presenceArmed=false;const cleanup=(async()=>{await leave();if(uid)await remove(R('presence/'+uid+'/'+conn)).catch(()=>{})})().catch(()=>{});let timeout;await Promise.race([cleanup,new Promise(resolve=>{timeout=setTimeout(resolve,1200)})]);clearTimeout(timeout);transport.disconnect?.()}
- return {initialize,createRoom,join,start,setLobbyReady,readyMap,returnLobby,readMap,saveMap,repairAssetDependencies,removeMap,input,invite,accept,chat,lobbyChat,results,leave,dispose,rename,saveAvatar,saveSettings,saveAudioMix,readSettings,readHUDLayouts,saveHUDLayout,get networkStats(){return {...stats,...meter.rates(performance.now())}},get profile(){return profile},get uid(){return uid},get admin(){return admin},get room(){return room},get meta(){return meta},get config(){return cfg},get online(){return online},get now(){return now()}};
+ return {initialize,refreshAdmin,createRoom,join,start,setLobbyReady,readyMap,returnLobby,readMap,saveMap,repairAssetDependencies,removeMap,input,invite,accept,chat,lobbyChat,results,leave,dispose,rename,saveAvatar,saveSettings,saveAudioMix,readSettings,readHUDLayouts,saveHUDLayout,get networkStats(){return {...stats,...meter.rates(performance.now())}},get profile(){return profile},get uid(){return uid},get admin(){return admin},get room(){return room},get meta(){return meta},get config(){return cfg},get online(){return online},get now(){return now()}};
 }
 
 // Legacy entry name retained so deployed callers can inject a provider without UI changes.

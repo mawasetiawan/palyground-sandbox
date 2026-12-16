@@ -41,16 +41,16 @@ class State:
     def __init__(self,code):
         self.code=code; self.lock=threading.RLock(); self.tree={}; self.sessions={}; self.gis={}; self.last_sweep=0
     def login(self,code):
-        if not isinstance(code,str) or not hmac.compare_digest(code,self.code): raise Denied("Incorrect LAN access code")
+        if not isinstance(code,str) or len(code)!=len(self.code) or not hmac.compare_digest(code,self.code): raise Denied("Incorrect LAN access code")
         with self.lock:
             self.sweep()
             if len(self.sessions)>=24: raise Denied("LAN session limit reached")
             token=secrets.token_hex(32); uid="lan_"+secrets.token_hex(12)
             self.sessions[token]={"uid":uid,"last":time.monotonic(),"cleanup":[]}
-            return {"token":token,"uid":uid}
+            return {"token":token,"uid":uid,"now":stamp()}
     def auth(self,token):
         s=self.sessions.get(token)
-        if not s: raise Denied("LAN session expired; reconnect")
+        if not s: raise Denied("LAN session expired; exit and reconnect")
         s["last"]=time.monotonic();return s
     def host(self,uid,r): return get(self.tree,["lobbies",r,"host"])==uid
     def member(self,uid,r): return get(self.tree,["lobbies",r,"members",uid]) is not None
@@ -122,7 +122,7 @@ class State:
                 for sub in subs:
                     v=self.read(sub["path"],sub.get("limit"));digest=hashlib.sha256(encoded(v)).hexdigest()
                     if digest!=sub.get("hash"):changes.append({"id":sub["id"],"hash":digest,"value":v})
-                return {"changes":changes}
+                return {"changes":changes,"now":stamp()}
             if op=="onDisconnect":
                 p=parts(q.get("path")); 
                 if not self.allowed(uid,p,None):raise Denied("Cleanup denied")

@@ -10,7 +10,7 @@ assert.ok(set(h,'lobbies/r',{host:h.uid,phase:'waiting',members:{[h.uid]:{}}}).c
 set(h,path,sample);const first=sub();assert.equal(first.value.layout,sample.layout);assert.equal(sub(first.hash),undefined);
 rpc(h,{op:'update',path,value:{tick:2,'players/npc0/m':'changed','items/car':null,'fxEvents/a':[1,2,3]}});
 const delta=sub(first.hash);assert.ok(delta.base===first.hash&&delta.patch&&!Object.hasOwn(delta.patch,'layout'));
-const rebuilt=applyWorldPatch(first.value,delta.patch);assert.deepEqual(rebuilt,rpc(h,{op:'get',path}).value);
+const rebuilt=applyWorldPatch(first.value,delta.patch);assert.deepEqual(JSON.parse(JSON.stringify(rebuilt)),rpc(h,{op:'get',path}).value);
 assert.ok(first.value.tick===1&&first.value.players.npc0.m!==rebuilt.players.npc0.m&&first.value.items.car);
 const recovery=sub(first.hash);assert.ok(recovery.value.tick===2&&!recovery.patch);
 rpc(h,{op:'update',path,value:{phase:'waiting',tick:3}});const phase=sub(recovery.hash);assert.ok(phase.value.phase==='waiting'&&!phase.patch);

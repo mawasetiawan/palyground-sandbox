@@ -29,6 +29,25 @@ def put(tree,p,value):
         cur=cur[k]
     if value is None: cur.pop(p[-1],None)
     else: cur[p[-1]]=value
+def cow(tree,p,value):
+    if not p: raise ValueError("Root replacement prohibited")
+    out=dict(tree);cur=out
+    for k in p[:-1]:
+        old=cur.get(k);cur[k]=dict(old) if isinstance(old,dict) else {};cur=cur[k]
+    if value is None:cur.pop(p[-1],None)
+    else:cur[p[-1]]=value
+    return out
+def world_change(old,new,base,digest):
+    if not isinstance(old,dict) or not isinstance(new,dict) or any(old.get(k)!=new.get(k) for k in ("epoch","phase","mapId","wire")):return {"hash":digest,"value":new}
+    patch={}
+    groups=("players","items","fxEvents")
+    for k in old.keys()|new.keys():
+        if k not in groups and old.get(k)!=new.get(k):patch[k]=new.get(k)
+    for k in groups:
+        a=old.get(k) or {};b=new.get(k) or {}
+        for id in a.keys()|b.keys():
+            if a.get(id)!=b.get(id):patch[k+"/"+id]=b.get(id)
+    return {"hash":digest,"base":base,"patch":patch} if len(encoded(patch))<len(encoded(new)) else {"hash":digest,"value":new}
 def resolve(v,now):
     if isinstance(v,dict):
         if v=={".sv":"timestamp"}: return now
@@ -39,14 +58,14 @@ def encoded(v): return json.dumps(v,separators=(",",":"),ensure_ascii=False,allo
 class Denied(Exception): pass
 class State:
     def __init__(self,code):
-        self.code=code; self.lock=threading.RLock(); self.tree={}; self.sessions={}; self.gis={}; self.last_sweep=0
+        self.code=code; self.lock=threading.RLock(); self.tree={}; self.sessions={}; self.gis={}; self.last_sweep=0; self.size=2; self.revision=0
     def login(self,code):
         if not isinstance(code,str) or len(code)!=len(self.code) or not hmac.compare_digest(code,self.code): raise Denied("Incorrect LAN access code")
         with self.lock:
             self.sweep()
             if len(self.sessions)>=24: raise Denied("LAN session limit reached")
             token=secrets.token_hex(32); uid="lan_"+secrets.token_hex(12)
-            self.sessions[token]={"uid":uid,"last":time.monotonic(),"cleanup":[]}
+            self.sessions[token]={"uid":uid,"last":time.monotonic(),"cleanup":[],"seen":{}}
             return {"token":token,"uid":uid,"now":stamp()}
     def auth(self,token):
         s=self.sessions.get(token)
@@ -110,6 +129,7 @@ class State:
         for rows in (self.tree.get("messages") or {}).values():
             if isinstance(rows,dict):
                 for id in sorted(rows)[:-100]:rows.pop(id,None)
+        self.size=len(encoded(self.tree))
     def rpc(self,token,q):
         with self.lock:
             self.sweep();s=self.auth(token);uid=s["uid"];op=q.get("op")
@@ -118,10 +138,23 @@ class State:
             if op=="poll":
                 subs=q.get("subs")
                 if not isinstance(subs,list) or len(subs)>64:raise ValueError("Subscription limit")
-                changes=[]
+                changes=[];seen={}
                 for sub in subs:
-                    v=self.read(sub["path"],sub.get("limit"));digest=hashlib.sha256(encoded(v)).hexdigest()
-                    if digest!=sub.get("hash"):changes.append({"id":sub["id"],"hash":digest,"value":v})
+                    path=sub["path"];sid=sub["id"]
+                    if type(sid) is not int:raise ValueError("Invalid subscription")
+                    v=self.read(path,sub.get("limit"));prev=s["seen"].get(sid)
+                    fast=sub.get("delta") is True and re.fullmatch(r"matches/[^/]+/world",path)
+                    if fast:
+                        if prev and prev[0]==path and prev[2] is v:digest=prev[1]
+                        else:self.revision+=1;digest="d"+str(self.revision)
+                        seen[sid]=(path,digest,v)
+                        if digest!=sub.get("hash"):
+                            change=world_change(prev[2],v,prev[1],digest) if prev and prev[0]==path and prev[1]==sub.get("hash") else {"hash":digest,"value":v}
+                            changes.append({"id":sid,**change})
+                    else:
+                        digest=hashlib.sha256(encoded(v)).hexdigest()
+                        if digest!=sub.get("hash"):changes.append({"id":sid,"hash":digest,"value":v})
+                s["seen"]=seen
                 return {"changes":changes,"now":stamp()}
             if op=="onDisconnect":
                 p=parts(q.get("path")); 
@@ -137,10 +170,15 @@ class State:
             else:writes=[(p,v)]
             if any(not self.allowed(uid,path,x) for path,x in writes):raise Denied("LAN write denied")
             # Atomic update: validate all paths against prior tree, then commit together.
-            nxt=copy.deepcopy(self.tree)
-            for path,x in writes:put(nxt,path,resolve(x,stamp()))
-            if len(encoded(nxt))>MAX_STATE:raise ValueError("LAN state limit exceeded")
-            self.tree=nxt
+            nxt=self.tree;size=self.size
+            for path,x in writes:
+                old=get(nxt,path);value=resolve(x,stamp())
+                size+=len(encoded(value))-(len(encoded(old)) if old is not None else 0)+sum(len(k.encode()) for k in path)+len(path)*8+16
+                nxt=cow(nxt,path,value)
+            if size>MAX_STATE:
+                size=len(encoded(nxt))
+                if size>MAX_STATE:raise ValueError("LAN state limit exceeded")
+            self.tree=nxt;self.size=size
             return {"committed":True,"value":get(self.tree,p) if op=="cas" else None}
     def share(self,token,digest,raw):
         with self.lock:

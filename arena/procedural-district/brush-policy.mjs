@@ -107,7 +107,7 @@ export function generateBrush(dataset,settings,layout,{preview=false}={}){const 
       const key=Math.max(sidewalk,wallGap),outer=sidewalk===smallest?smallOuter:offset(shape,sidewalk);let reserved=reserveCache.get(key);
       if(reserved===false)continue;if(!reserved){reserved=offset(shape,key+.025);if(!maskContains(reserved,l,mask)||!polygonFree(reserved,obstacles)||!validRing(shape,reserved)){reserveCache.set(key,false);continue}reserveCache.set(key,reserved)}
       if(!polygonFree(outer,roadReserve,l.setback)||!validRing(shape,outer))continue;
-      ids.add(id);lots.push({id,points:shape,outer,generated:true,sourceRoadId:nearest?.r.id||'',brushLayerId:l.id,brushHeight:Math.max(0,heightAt(g,...center)+l.offset),brushAnchor:center.slice(),brushBlend:l.smooth,brushSidewalk:sidewalk,brushProfile:l.profile,brushFloors:l.floors,brushShape:k});obstacles.add(bounds(reserved),reserved);occupied+=Math.abs(signedArea(reserved));count++;return true
+      const bb=bounds(shape),anchor=[(bb[0]+bb[2])/2,(bb[1]+bb[3])/2];ids.add(id);lots.push({id,points:shape,outer,generated:true,sourceRoadId:nearest?.r.id||'',brushLayerId:l.id,brushHeight:Math.max(0,heightAt(g,...anchor)+l.offset),brushAnchor:anchor,brushBlend:l.smooth,brushSidewalk:sidewalk,brushProfile:l.profile,brushFloors:l.floors,brushShape:k});obstacles.add(bounds(reserved),reserved);occupied+=Math.abs(signedArea(reserved));count++;return true
      }
     }
    }}

@@ -39,4 +39,4 @@ export function createBuildingCollider(g,authored,createMesh){
 export function terrainApronTriangles(plan,g){const p=plan.sidewalkOuter,q=plan.apronOuter,Y=plan.origin[1],out=[];if(!p||!q||!plan.sidewalkWidth)return out;
  const mix=(a,b,t)=>a.map((v,k)=>v+(b[k]-v)*t);
  for(let i=0;i<p.length;i++){const j=(i+1)%p.length,a=p[i],b=p[j],c=q[j],d=q[i],n=Math.max(1,Math.min(100,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1]))));if(Math.hypot(a[0]-d[0],a[1]-d[1])+Math.hypot(b[0]-c[0],b[1]-c[1])<.001)continue;
- for(let k=0;k<n;k++){const u=k/n,v=(k+1)/n,A=mix(a,b,u),B=mix(a,b,v),C=mix(d,c,v),D=mix(d,c,u),hC=heightAt(g,...C),hD=heightAt(g,...D);if(Math.abs(Y-hC)<.015&&Math.abs(Y-hD)<.015)continue;out.push(...quad(at(A,Y),at(B,Y),at(C,hC+.003),at(D,hD+.003)))}}return out}
+ for(let k=0;k<n;k++){const u=k/n,v=(k+1)/n,A=mix(a,b,u),B=mix(a,b,v),C=mix(d,c,v),D=mix(d,c,u),hC=heightAt(g,...C),hD=heightAt(g,...D);if(Y<=Math.min(hC,hD)+.015)continue;out.push(...quad(at(A,Y),at(B,Y),at(C,hC+.003),at(D,hD+.003)))}}return out}
